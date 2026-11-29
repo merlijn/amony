@@ -76,7 +76,6 @@ object App extends ResourceApp.Forever with Logging {
           given MessageTopicKey[ResourceEvent] = MessageTopicKey("resource-events", _.messageKey)
           messageBus.getTopic[ResourceEvent]
         }
-        _                 <- eventTopic.processAtLeastOnce("solr-indexer")(searchModule.indexer.processEvent).compile.drain.background
         resourceModule    <- ResourceModule.resource(
                                appConfig.resources,
                                appConfig.mediaProcessing,
@@ -84,6 +83,8 @@ object App extends ResourceApp.Forever with Logging {
                                eventTopic,
                                messageBus.getJobBus[ResourceJob]
                              )
+        _                 <- Resource.eval(searchModule.ensureIndexed(resourceModule.bucketRegistry).whenA(appConfig.search.solr.externalUrl.isDefined))
+        _                 <- eventTopic.processAtLeastOnce("solr-indexer")(searchModule.indexer.processEvent).compile.drain.background
         authModule         = AuthModule(appConfig.auth, httpClientBackend, databasePool)
         apiRoutes          = {
           given ApiSecurity = authModule.apiSecurity

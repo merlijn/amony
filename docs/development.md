@@ -35,6 +35,18 @@ Inside the sbt console run the command `run`
 After compiling, the backend will be running on port `8182`. It will start scanning the `media` directory and log its
 progress.
 
+By default the backend uses **embedded Solr**; no Solr container is needed and the index lives in `../data/solr`.
+
+To run Solr as a separate container during development instead, start it and point the backend at it:
+
+```bash
+docker compose -f docker-compose.yml up -d solr
+export AMONY_SOLR_URL=http://localhost:8983/solr
+```
+
+The compose Solr service extracts its core config from the app image's `solr.tar.gz` on first start. If the external
+index is empty, the backend re-indexes all buckets from the database on startup.
+
 ### 4. Start the frontend
 
 ```bash
@@ -107,7 +119,7 @@ with:
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose-https.yml -f docker-compose.demo.yml \
-  --profile zitadel pull amony web nginx zitadel
+  --profile zitadel pull amony web nginx zitadel solr
 docker compose -f docker-compose.yml -f docker-compose-https.yml -f docker-compose.demo.yml \
   --profile zitadel up -d --build
 ```
@@ -117,6 +129,9 @@ with `dev` and `sha-<full commit SHA>` tags. The automatic demo deploy checks ou
 and pulls both images by their SHA tag, so a newer build moving `dev` cannot change what gets deployed. Manual deploys
 default to the SHA tag for the selected ref (default `main`), or you can give an explicit tag that exists on both
 images.
+
+Solr runs in its own `solr` container with a named `solr-data` volume. On a fresh volume, `solr-init` extracts the core
+config from the packaged `solr.tar.gz`, and the backend re-indexes all buckets if the external index is empty.
 
 On `main`, CI reuses the backend's multi-architecture image when an `app-<hash>` tag matching the backend tree and build
 workflow already exists. It adds the new commit's SHA tag without rebuilding. If that image is missing, CI builds and
