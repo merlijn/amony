@@ -169,7 +169,7 @@ const ConfigMenu = () => {
                 </select>
               </InfoRow>
 
-              <InfoRow label="Show preview on hover">
+              <InfoRow label="Show preview on hover (Space)">
                 <ChoiceOption
                   type="checkbox"
                   checked={listViewPrefs.showHoverPreview}

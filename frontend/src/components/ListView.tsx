@@ -25,6 +25,7 @@ import BulkUpdateTagsDialog from "./dialogs/BulkUpdateTagsDialog";
 import DeleteResourceDialog from "./dialogs/DeleteResourceDialog";
 import ResourceDetailsDialog from "./dialogs/ResourceDetailsDialog";
 import {usePrefs} from "../api/Prefs";
+import {useListener} from "../api/ReactUtils";
 
 type ListProps = {
   selection: ResourceSelection
@@ -78,11 +79,12 @@ const ListView = (props: ListProps) => {
   const listRef = useRef<HTMLDivElement>(null)
   const listViewRef = useRef<HTMLDivElement>(null)
   const headerRef = useRef<HTMLTableSectionElement>(null)
+  const hoveredRowRef = useRef<{ resource: ResourceDto, row: HTMLTableRowElement } | undefined>(undefined)
 
   const navigate = useNavigate();
   const session = useContext(SessionContext)
   const config = useAppConfig()
-  const [prefs] = usePrefs()
+  const [prefs, updatePrefs] = usePrefs()
   const defaultAction = prefs.listView.defaultAction
   const showHoverPreview = prefs.listView.showHoverPreview
 
@@ -97,7 +99,10 @@ const ListView = (props: ListProps) => {
     if (!scroller)
       return
 
-    const hidePreview = () => setHoverPreview(undefined)
+    const hidePreview = () => {
+      hoveredRowRef.current = undefined
+      setHoverPreview(undefined)
+    }
     scroller.addEventListener("scroll", hidePreview)
     return () => scroller.removeEventListener("scroll", hidePreview)
   }, [])
@@ -120,10 +125,7 @@ const ListView = (props: ListProps) => {
       row.bottom > top
   }
 
-  const showPreview = (resource: ResourceDto, row: HTMLTableRowElement) => {
-    if (!showHoverPreview)
-      return
-
+  const placePreview = (resource: ResourceDto, row: HTMLTableRowElement) => {
     const scroller = listRef.current
     if (!scroller)
       return
@@ -147,6 +149,33 @@ const ListView = (props: ListProps) => {
       return { resource, boxWidthPx, atBottom }
     })
   }
+
+  const showPreview = (resource: ResourceDto, row: HTMLTableRowElement) => {
+    hoveredRowRef.current = { resource, row }
+    if (showHoverPreview)
+      placePreview(resource, row)
+  }
+
+  // Space toggles the preview; enabling it applies to the row that is already hovered.
+  useListener('keydown', (event: KeyboardEvent) => {
+    if (event.code !== 'Space' || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+      return
+
+    const target = event.target
+    if (target instanceof HTMLElement && target.closest('input, textarea, select, button, a, video, audio, [contenteditable="true"], [role="dialog"]'))
+      return
+
+    event.preventDefault()
+    updatePrefs({listView: {...prefs.listView, showHoverPreview: !showHoverPreview}})
+
+    if (showHoverPreview) {
+      setHoverPreview(undefined)
+    } else {
+      const hovered = hoveredRowRef.current
+      if (hovered)
+        placePreview(hovered.resource, hovered.row)
+    }
+  })
 
   const handleDefaultAction = (resource: ResourceDto) => {
     if (defaultAction === 'show-info')
@@ -315,7 +344,10 @@ const ListView = (props: ListProps) => {
 
   return (
     <>
-      <div className="list-view" ref={listViewRef} onMouseLeave={() => setHoverPreview(undefined)}>
+      <div
+        className   = "list-view"
+        ref         = { listViewRef }
+        onMouseLeave = { () => { hoveredRowRef.current = undefined; setHoverPreview(undefined) } }>
       <InfiniteScroll
         className="list-container"
         ref={listRef}
@@ -326,7 +358,7 @@ const ListView = (props: ListProps) => {
       >
       <table className="list-table">
       { colGroup }
-      <thead ref={headerRef} onMouseEnter={() => setHoverPreview(undefined)}>
+      <thead ref={headerRef} onMouseEnter={() => { hoveredRowRef.current = undefined; setHoverPreview(undefined) }}>
         {selectedItems.length > 0 ? actionBar : headers}
       </thead>
       <tbody>
