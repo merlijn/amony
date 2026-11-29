@@ -91,7 +91,7 @@ function SessionGate({ sessionPromise, configPromise }: {
           <Route element={<AppShellLayout />}>
             <Route path="/" element={<Main />} />
             <Route path="/search" element={<Main />} />
-            <Route path="/admin" element={<Admin />} />
+            <Route path="/admin/*" element={<Admin />} />
           </Route>
           <Route path="/video-wall" element={<VideoWall />} />
           <Route path="/compilation" element={<Compilation />} />

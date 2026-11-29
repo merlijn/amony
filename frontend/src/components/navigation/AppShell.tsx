@@ -45,7 +45,7 @@ const SideBar = (props: { open: boolean }) => {
         {
           session.isAdmin() &&
             <Link
-              to        = "/admin"
+              to        = "/admin/buckets"
               className = {`app-sidebar-entry ${onAdminPage ? "active" : ""}`}
               onClick   = { (e) => e.currentTarget.blur() }>
               <MdAdminPanelSettings />
