@@ -74,20 +74,32 @@ final class S3ResourceStore(
         IO(logger.warn(s"Ignoring resource with invalid key '$key': $message")).as(None)
       case Right(objectKey) =>
         headObject(objectKey).flatMap {
-          case None    =>
+          case None           =>
             key match
               case StoreKey.Resource(path) => IO(logger.warn(s"Resource at '$path' does not exist in S3 at '$objectKey'")).as(None)
               case _                       => IO.pure(None)
-          case Some(_) =>
-            presignGet(objectKey, contentType).map { case (url, expiresAt) =>
-              Some(ResourceContent.Redirect(Uri.unsafeFromString(url.toString), expiresAt))
-            }
+          case Some(metadata) =>
+            val hasContent = key match
+              case StoreKey.Derived(_, _) => metadata.contentLength() > 0
+              case StoreKey.Resource(_)   => true
+            if hasContent then
+              presignGet(objectKey, contentType).map { case (url, expiresAt) =>
+                Some(ResourceContent.Redirect(Uri.unsafeFromString(url.toString), expiresAt))
+              }
+            else IO.pure(None)
         }
 
   override def exists(key: StoreKey): IO[Boolean] =
     resolveKey(key) match
       case Left(_)          => IO.pure(false)
-      case Right(objectKey) => headObject(objectKey).map(_.isDefined)
+      case Right(objectKey) =>
+        headObject(objectKey).map {
+          case Some(metadata) =>
+            key match
+              case StoreKey.Derived(_, _) => metadata.contentLength() > 0
+              case StoreKey.Resource(_)   => true
+          case None           => false
+        }
 
   private def putSingleObject(objectKey: String, contentType: Option[String], bytes: Array[Byte]): IO[Unit] =
     IO.blocking {

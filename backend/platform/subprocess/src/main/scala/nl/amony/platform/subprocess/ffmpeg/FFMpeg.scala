@@ -170,45 +170,41 @@ object FFMpeg extends Logging {
   def createThumbnailTile(
     input: URI,
     outputFile: Path,
-    tile: ThumbnailTile,
-    overwrite: Boolean = false
+    tile: ThumbnailTile
   )(using runner: ProcessRunner): IO[Unit] =
 
-    if Files.exists(outputFile) && !overwrite then IO.unit
-    else {
-      val window = tile.frameCount.toLong * tile.intervalInMillis
-      val output = outputFile.toAbsolutePath.normalize.toString
+    val window = tile.frameCount.toLong * tile.intervalInMillis
+    val output = outputFile.toAbsolutePath.normalize.toString
 
-      def command(hardware: Option[HardwareDecoding]): Command = Command.of(
-        "ffmpeg",
-        ThumbnailTile.decodeArgs(tile, hardware),
-        "-ss"       -> formatTime(tile.startInMillis),
-        "-t"        -> formatTime(window),
-        "-i"        -> inputArg(input),
-        "-vf"       -> ThumbnailTile.filter(tile),
-        "-frames:v" -> "1",
-        "-quality"  -> tile.quality.toString,
-        "-v"        -> "error",
-        "-y",
-        "-an",
-        output
-      )
+    def command(hardware: Option[HardwareDecoding]): Command = Command.of(
+      "ffmpeg",
+      ThumbnailTile.decodeArgs(tile, hardware),
+      "-ss"       -> formatTime(tile.startInMillis),
+      "-t"        -> formatTime(window),
+      "-i"        -> inputArg(input),
+      "-vf"       -> ThumbnailTile.filter(tile),
+      "-frames:v" -> "1",
+      "-quality"  -> tile.quality.toString,
+      "-v"        -> "error",
+      "-y",
+      "-an",
+      output
+    )
 
-      /** Runs one ffmpeg attempt and rejects one that reports success without writing a sprite. */
-      def attempt(name: String, hardware: Option[HardwareDecoding]): IO[Unit] =
-        runner.runIgnoreOutput(name, command(hardware), runner.settings.tileTimeout).void >>
-          IO.blocking(Files.size(outputFile)).flatMap { size =>
-            IO.raiseWhen(size <= 0)(new IllegalStateException(s"ffmpeg produced an empty sprite: $output"))
-          }
+    /** Runs one ffmpeg attempt and rejects one that reports success without writing a sprite. */
+    def attempt(name: String, hardware: Option[HardwareDecoding]): IO[Unit] =
+      runner.runIgnoreOutput(name, command(hardware), runner.settings.tileTimeout).void >>
+        IO.blocking(Files.size(outputFile)).flatMap { size =>
+          IO.raiseWhen(size <= 0)(new IllegalStateException(s"ffmpeg produced an empty sprite: $output"))
+        }
 
-      runner.hardwareDecoding match
-        case None         => attempt("ffmpeg-create-thumbnail-tile", None)
-        case Some(config) =>
-          attempt("ffmpeg-create-thumbnail-tile-hw", Some(config)).handleErrorWith { error =>
-            logger.warn(s"Hardware decoding failed for '$input', falling back to software: ${error.getMessage}")
-            attempt("ffmpeg-create-thumbnail-tile", None)
-          }
-    }
+    runner.hardwareDecoding match
+      case None         => attempt("ffmpeg-create-thumbnail-tile", None)
+      case Some(config) =>
+        attempt("ffmpeg-create-thumbnail-tile-hw", Some(config)).handleErrorWith { error =>
+          logger.warn(s"Hardware decoding failed for '$input', falling back to software: ${error.getMessage}")
+          attempt("ffmpeg-create-thumbnail-tile", None)
+        }
 
   def transcodeToMp4(
     input: URI,

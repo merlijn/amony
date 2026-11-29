@@ -147,6 +147,8 @@ class FFMpegSpec extends AnyWordSpecLike with Matchers with BeforeAndAfterAll {
           quality          = 70
         )
 
+        Files.createFile(out)
+
         FFMpeg.createThumbnailTile(videoUri, out, tile).unsafeRunSync()
 
         Files.size(out) should be > 0L
