@@ -2,6 +2,45 @@
 
 $row-height: 36px;
 
+.list-view {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.list-hover-preview {
+  position: absolute;
+  right: 0;
+  width: 40%;
+  height: 40%;
+  display: flex;
+  justify-content: flex-end;
+  z-index: 20;
+  pointer-events: none;
+
+  &.at-top {
+    top: 0;
+    align-items: flex-start;
+  }
+
+  &.at-bottom {
+    bottom: 0;
+    align-items: flex-end;
+  }
+
+  .list-hover-preview-image {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    border: 1px solid var(--border-primary);
+    border-radius: 4px;
+    background-color: var(--bg-primary);
+    box-shadow: 0 4px 16px var(--scrim);
+  }
+}
+
 // https://stackoverflow.com/questions/24840074/how-to-stick-table-headerthead-on-top-while-scrolling-down-the-table-rows-with
 .list-container {
 

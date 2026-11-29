@@ -34,6 +34,17 @@ type ListProps = {
 const initialSearchResult: SearchResponseDto = { offset: 0, total: 0, results: [], tags: [] }
 const rowHeight = 36
 
+/** A hover preview may use at most this fraction of the visible table's width and height. */
+const previewFraction = 0.4
+/** Below this size the preview would not be meaningfully larger than a row thumbnail, so it is skipped. */
+const minPreviewSizePx = 120
+
+type HoverPreview = {
+  resource: ResourceDto
+  atBottom: boolean
+  boxWidthPx: number
+}
+
 /** Small fixed-size thumbnail used in the list rows (54x36 CSS px). */
 const ListThumbnail = ({resource}: {resource: ResourceDto}) => {
   const config = useAppConfig()
@@ -63,10 +74,45 @@ const ListView = (props: ListProps) => {
   const [resourceToDelete, setResourceToDelete] = useState<ResourceDto | undefined>(undefined)
   const [resourceDetails, setResourceDetails] = useState<ResourceDto | undefined>(undefined)
 
+  const [hoverPreview, setHoverPreview] = useState<HoverPreview | undefined>(undefined)
+  const listRef = useRef<HTMLDivElement>(null)
+
   const navigate = useNavigate();
   const session = useContext(SessionContext)
+  const config = useAppConfig()
   const [prefs] = usePrefs()
   const defaultAction = prefs.listView.defaultAction
+
+  // A scroll changes which half a row is in, so the placement would be stale.
+  useEffect(() => {
+    const scroller = listRef.current
+    if (!scroller)
+      return
+
+    const hidePreview = () => setHoverPreview(undefined)
+    scroller.addEventListener("scroll", hidePreview)
+    return () => scroller.removeEventListener("scroll", hidePreview)
+  }, [])
+
+  const showPreview = (resource: ResourceDto, row: HTMLTableRowElement) => {
+    const scroller = listRef.current
+    if (!scroller)
+      return
+
+    const { top, width, height } = scroller.getBoundingClientRect()
+    const boxWidthPx = width * previewFraction
+
+    if (boxWidthPx < minPreviewSizePx || height * previewFraction < minPreviewSizePx) {
+      setHoverPreview(undefined)
+      return
+    }
+
+    const rowRect   = row.getBoundingClientRect()
+    const rowCenter = rowRect.top + rowRect.height / 2
+
+    // Rows in the top half get the preview at the bottom, so it never covers the row being hovered.
+    setHoverPreview({ resource, boxWidthPx, atBottom: rowCenter < top + height / 2 })
+  }
 
   const handleDefaultAction = (resource: ResourceDto) => {
     if (defaultAction === 'show-info')
@@ -235,8 +281,10 @@ const ListView = (props: ListProps) => {
 
   return (
     <>
+      <div className="list-view" onMouseLeave={() => setHoverPreview(undefined)}>
       <InfiniteScroll
         className="list-container"
+        ref={listRef}
         fetchContent={() => {
           if (!isFetching && fetchMore) setIsFetching(true);
             fetchData(searchResult.results)
@@ -244,7 +292,7 @@ const ListView = (props: ListProps) => {
       >
       <table className="list-table">
       { colGroup }
-      <thead>
+      <thead onMouseEnter={() => setHoverPreview(undefined)}>
         {selectedItems.length > 0 ? actionBar : headers}
       </thead>
       <tbody>
@@ -252,7 +300,12 @@ const ListView = (props: ListProps) => {
         {
           searchResult.results.map((resource, index) => {
             return (
-              <tr key={`row-${resource.resourceId}`} className="list-row" onClick={() => handleDefaultAction(resource)}>
+              <tr
+                key={`row-${resource.resourceId}`}
+                className="list-row"
+                onClick={() => handleDefaultAction(resource)}
+                onMouseEnter={(e) => showPreview(resource, e.currentTarget)}
+              >
                 {
                   session.isAdmin() &&
                     <td key="select" className="list-select" onClick={(e) => { e.stopPropagation(); toggle(index) }}>
@@ -295,6 +348,17 @@ const ListView = (props: ListProps) => {
         </tbody>
         </table>
       </InfiniteScroll>
+
+      { hoverPreview &&
+        <div className = { `list-hover-preview ${hoverPreview.atBottom ? "at-bottom" : "at-top"}` } aria-hidden="true">
+          <img
+            className = "list-hover-preview-image"
+            src       = { thumbnailUrl(hoverPreview.resource, config, hoverPreview.boxWidthPx) }
+            alt       = ""
+          />
+        </div>
+      }
+      </div>
 
       <BulkUpdateTagsDialog
         visible           = { showBulkTagModal }
