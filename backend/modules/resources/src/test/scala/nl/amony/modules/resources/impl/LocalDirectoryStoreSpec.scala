@@ -51,6 +51,25 @@ class LocalDirectoryStoreSpec extends AnyWordSpecLike with Matchers:
         store.content(StoreKey.Resource(ResourcePath("missing.mp4")), Some("video/mp4"), None).unsafeRunSync() shouldBe None
       }
 
+      "treat an empty derived file as missing so it can be regenerated" in {
+        val dir   = Files.createTempDirectory("amony-store-spec")
+        val store = LocalDirectoryStore(config(dir))
+        val key   = StoreKey.Derived(ResourceId("res1"), "res1_v1.webp")
+
+        Files.createDirectories(config(dir).cachePath)
+        Files.createFile(config(dir).cachePath.resolve("res1_v1.webp"))
+
+        store.content(key, Some("image/webp"), None).unsafeRunSync() shouldBe None
+      }
+
+      "still serve an empty source file" in {
+        val dir   = Files.createTempDirectory("amony-store-spec")
+        Files.createFile(dir.resolve("empty.mp4"))
+        val store = LocalDirectoryStore(config(dir))
+
+        store.content(StoreKey.Resource(ResourcePath("empty.mp4")), Some("video/mp4"), None).unsafeRunSync().isDefined shouldBe true
+      }
+
       "open a local media source for an existing resource" in {
         val dir   = Files.createTempDirectory("amony-store-spec")
         val file  = Files.writeString(dir.resolve("video.mp4"), "content")

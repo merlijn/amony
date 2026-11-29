@@ -32,7 +32,11 @@ final class LocalDirectoryStore(config: LocalDirectoryStorageConfig) extends Res
       case Left(message)   =>
         IO(logger.warn(s"Ignoring resource with invalid key '$key': $message")).as(None)
       case Right(resolved) =>
-        IO.blocking(Files.exists(resolved)).map { exists =>
+        IO.blocking {
+          Files.exists(resolved) && (key match
+            case StoreKey.Derived(_, _) => Files.size(resolved) > 0
+            case StoreKey.Resource(_)   => true)
+        }.map { exists =>
           if exists then Some(ResourceContent.Streamed(StreamedResource.fromPath(resolved, contentType, eTag)))
           else {
             key match
@@ -46,7 +50,12 @@ final class LocalDirectoryStore(config: LocalDirectoryStorageConfig) extends Res
   override def exists(key: StoreKey): IO[Boolean] =
     resolveKey(key) match
       case Left(_)         => IO.pure(false)
-      case Right(resolved) => IO.blocking(Files.exists(resolved))
+      case Right(resolved) =>
+        IO.blocking {
+          Files.exists(resolved) && (key match
+            case StoreKey.Derived(_, _) => Files.size(resolved) > 0
+            case StoreKey.Resource(_)   => true)
+        }
 
   override def put(key: StoreKey, contentType: Option[String], source: fs2.Stream[IO, Byte]): EitherT[IO, String, Unit] =
     EitherT.fromEither[IO](resolveKey(key)).flatMap { target =>
