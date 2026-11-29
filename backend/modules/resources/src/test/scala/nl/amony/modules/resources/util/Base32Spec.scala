@@ -66,6 +66,14 @@ class Base32Spec extends AnyWordSpecLike {
           assert(Base32.encode(bytes) == reference(bytes), s"length $length")
         }
       }
+
+      "encode aligned input and reject input that is not a multiple of 5 bytes" in {
+        assert(Base32.encodeAligned(Array.fill[Byte](15)(0)) == "a" * 24)
+        assert(Base32.encodeAligned(Array.emptyByteArray) == "")
+
+        assertThrows[IllegalArgumentException](Base32.encodeAligned(Array[Byte](1)))
+        assertThrows[IllegalArgumentException](Base32.encodeAligned(Array[Byte](1, 2, 3)))
+      }
     }
 
     "encoding an arbitrary byte sequence" should {

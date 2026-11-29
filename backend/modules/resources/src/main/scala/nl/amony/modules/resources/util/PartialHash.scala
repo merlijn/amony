@@ -29,7 +29,7 @@ object PartialHash {
   val MiddleChunks: Int = 128
 
   def encodeHash(bytes: Array[Byte]): String =
-    Prefix + Base32.encode(java.util.Arrays.copyOf(bytes, HashBytes))
+    Prefix + Base32.encodeAligned(java.util.Arrays.copyOf(bytes, HashBytes))
 
   def createHash(file: Path): IO[String] =
     partialHash(file = file, digestFn = () => MessageDigest.getInstance("SHA-256"), encoder = encodeHash)

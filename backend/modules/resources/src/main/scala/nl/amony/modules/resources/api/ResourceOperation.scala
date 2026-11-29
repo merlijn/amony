@@ -262,7 +262,7 @@ object ResourceOperation:
     feed(info.fileKey.getOrElse(""))
     feed(info.size.toString)
 
-    Base32.encode(digest.digest()).substring(0, contentVersionLength)
+    Base32.encodeAligned(digest.digest()).substring(0, contentVersionLength)
   }
 
   /** The resource's native pixel dimensions (0, 0 when unknown). */
