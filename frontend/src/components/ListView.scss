@@ -23,7 +23,7 @@ $header-height: 44px;
   pointer-events: none;
   opacity: 0;
   transform: translateY($header-height);
-  transition: transform 500ms ease, opacity 500ms ease;
+  transition: transform 250ms ease, opacity 500ms ease;
 
   &.at-top {
     transform: translateY($header-height);
