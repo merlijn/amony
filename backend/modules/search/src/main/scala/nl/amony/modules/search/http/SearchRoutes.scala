@@ -66,7 +66,7 @@ private[search] object SearchRoutes extends RoutesModule:
       endpoint
         .name("findResources").tag("search").description("Find resources using a search query").get
         .in(
-          ("api" / "search" / "media" / q)
+          ("api" / "search" / "resources" / q)
             .and(n)
             .and(d)
             .and(u)
