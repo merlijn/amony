@@ -2,7 +2,6 @@ import React, {useContext} from "react";
 import {Navigate} from "react-router-dom";
 import * as Tabs from "@radix-ui/react-tabs";
 import {SessionContext} from "../api/Constants";
-import {SidebarToggle} from "../components/navigation/AppShell";
 import BucketsConfig from "../components/dialogs/BucketsConfig";
 import './Admin.scss';
 
@@ -15,7 +14,6 @@ const Admin = () => {
   return (
     <div className="admin-page">
       <div className="app-page-header">
-        <SidebarToggle />
         <span className="admin-title">Admin</span>
       </div>
       <div className="admin-content">

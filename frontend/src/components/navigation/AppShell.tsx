@@ -66,6 +66,7 @@ const AppShell = (props: { children: ReactNode }) => {
   return (
     <ShellContext.Provider value={{sidebarOpen, toggleSidebar}}>
       <div className="app-shell">
+        <SidebarToggle className="app-sidebar-toggle" />
         <SideBar open={sidebarOpen} />
         <div className="app-shell-content">
           {props.children}

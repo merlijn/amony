@@ -1,12 +1,21 @@
 @use 'src/App.scss' as *;
 
 .app-shell {
+  position: relative;
   display: flex;
   width: 100%;
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
   background-color: var(--bg-primary);
+}
+
+// Stays at the top-left of the app shell, independent of the sidebar state.
+.app-sidebar-toggle {
+  position: absolute;
+  top: var(--space-3);
+  left: var(--space-2);
+  z-index: 300;
 }
 
 // The sidebar is a flex item rather than an overlay, so opening it pushes the
@@ -27,7 +36,8 @@
     display: flex;
     flex-direction: column;
     width: 220px;
-    padding: var(--space-2);
+    // Leave room for the fixed menu button at the top-left.
+    padding: 47px var(--space-2) var(--space-2);
     gap: var(--space-1);
   }
 
@@ -100,7 +110,8 @@
   align-items: center;
   gap: var(--space-3);
   height: 47px;
-  padding: 0 var(--space-2);
+  // Reserve room for the fixed menu button when no sidebar is visible.
+  padding: 0 var(--space-2) 0 42px;
   background-color: var(--bg-secondary);
   user-select: none;
 }

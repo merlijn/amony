@@ -17,16 +17,12 @@
     align-items: center;
     justify-content: flex-start;
     width: 100%;
-    // Reserve room on the right for the absolutely positioned profile button.
-    padding: 0 42px 0 var(--space-2);
+    // Reserve room on the left for the fixed menu button and on the right for
+    // the absolutely positioned profile button.
+    padding: 0 42px;
   
     background-color: var(--bg-secondary);
     height: 47px;
-
-    .nav-sidebar-toggle {
-      flex: none;
-      margin-right: var(--space-2);
-    }
 
     @media only screen and (min-width: map.get(constants.$container-max-widths, md)) {
       background-color: var(--bg-secondary);
