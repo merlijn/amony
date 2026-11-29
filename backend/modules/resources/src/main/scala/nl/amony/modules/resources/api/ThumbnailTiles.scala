@@ -48,5 +48,5 @@ final class ThumbnailTiles(
       ResourceOperation.previewRecipeVersion.toString
     )
     val digest = MessageDigest.getInstance("SHA-1")
-    Base32.encode(digest.digest(parts.mkString("\u0000").getBytes(StandardCharsets.UTF_8))).take(recipeTokenLength)
+    Base32.encodeAligned(digest.digest(parts.mkString("\u0000").getBytes(StandardCharsets.UTF_8))).take(recipeTokenLength)
   }

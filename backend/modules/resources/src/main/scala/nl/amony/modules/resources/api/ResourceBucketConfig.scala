@@ -25,7 +25,7 @@ final case class ResourceBucketConfig(
 
   private val random = new scala.util.Random()
 
-  def generateId(): ResourceId = ResourceId(Base32.encode(random.nextBytes(15)).substring(0, 24))
+  def generateId(): ResourceId = ResourceId(Base32.encodeAligned(random.nextBytes(15)).substring(0, 24))
 
   /** Validates this configuration on its own and returns it with normalized storage settings. */
   def validate(): IO[Either[String, ResourceBucketConfig]] =
