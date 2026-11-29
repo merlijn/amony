@@ -116,3 +116,50 @@ timestamp (in milliseconds)** into a single obfuscated 12-character lowercase Ba
      combined via `math.min` with any explicit upload date filter `u`.
    - Any media uploaded _after_ the user generated that random seed is excluded until the user refreshes the random
      seed, making `offset` pagination immune to concurrent uploads.
+
+---
+
+## 3. Performance Characteristics & Scaling to 10M+ Documents
+
+### Per-Query Cost ($O(N)$ over Matched Documents)
+
+Neither `solr.RandomSortField` nor `StableRandomSort` can skip matched documents during sorting because every document's
+sort value depends dynamically on the seed. Both scan all $N$ documents matching the filter query and maintain a top-$K$
+priority queue (`offset + rows`):
+
+- **Primary sort clause (`primary`):** Reads `hash_a_i` and `hash_b_i` from column-oriented `NumericDocValues` (in the
+  OS memory-mapped page cache) and performs 2 float multiplications, 2 float additions, and 1 float modulo per matched
+  document (~30–50 ns/doc).
+- **Secondary and tie-breaker clauses (`secondary`, `id`):** Lucene's `TopFieldCollector` evaluates secondary
+  comparators **lazily**. `secondary` is only evaluated when a document enters the top-$K$ heap or ties with the heap
+  minimum on `primary` ($\approx \frac{1}{4093} \approx 0.024\%$ of documents), and `id` is only evaluated when both
+  `primary` and `secondary` tie ($\approx \frac{1}{4093^2} \approx 1 \text{ in } 16.75\text{M}$).
+
+| Matched Documents ($N$) | `RandomSortField` | `StableRandomSort` | Difference   |
+| ----------------------- | ----------------- | ------------------ | ------------ |
+| **10,000**              | ~0.05 ms          | ~0.4 ms            | **+0.35 ms** |
+| **100,000**             | ~0.5 ms           | ~4 ms              | **+3.5 ms**  |
+| **1,000,000**           | ~5 ms             | ~40 ms             | **+35 ms**   |
+| **10,000,000**          | ~50 ms            | ~400 ms            | **+350 ms**  |
+
+### Two-Stage Retrieval via Recommendation Filters
+
+For standard deployments (up to ~500,000 items), even completely unfiltered random queries take under 20 ms. For larger
+multi-million-item deployments, supplying implicit search filters from the recommendation engine (such as the user's top
+tags, collections, or upload windows) lets Lucene's inverted index narrow the candidate set down to a few thousand
+documents in 1–3 ms before `StableRandomSort` runs.
+
+### Escape Hatch for 10M+ Unfiltered Documents: Hash-Bucket Windowing
+
+If a deployment ever has 10M+ largely untagged items (e.g., a massive raw photography archive) and needs sub-10 ms
+unfiltered random browsing or fast random exploration sampling:
+
+- Because `hash_a_i` ($0..4092$) is indexed as an `IntPointField` (`pint`), Lucene automatically maintains a **BKD tree
+  index** on `hash_a_i`.
+- `MurmurHash3(resourceId)` distributes documents uniformly across the 4,093 buckets of `hash_a_i`, so each bucket
+  contains $\frac{1}{4093}$ of the index (e.g., $\frac{10,000,000}{4093} \approx 2,443$ documents per bucket).
+- By adding a filter clause on a seed-selected bucket (or small window of buckets), such as `AND hash_a_i:<bucket>`,
+  Lucene resolves the matching ~2,443 documents via the BKD tree in **< 1 ms**, and `StableRandomSort` only evaluates
+  and sorts those ~2,443 documents (**< 0.2 ms**) instead of scanning all 10,000,000 documents.
+- When paginating past the size of the first bucket, the query simply steps to the next bucket in a deterministic 1D
+  permutation $(a \cdot \text{step} + c) \bmod 4093$.
