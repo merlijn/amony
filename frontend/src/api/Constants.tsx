@@ -1,6 +1,7 @@
 import {Prefs} from "./Prefs";
-import {ContentTypeGroup, Resolution, SessionInfo, Sort, SortDirection, RegularSort, ThresholdFilter} from "./Model";
-import { useUrlParam } from "./ReactUtils";
+import {ContentTypeGroup, RandomSort, Resolution, SessionInfo, Sort, SortDirection, RegularSort, ThresholdFilter} from "./Model";
+import {useLocation, useNavigate} from "react-router-dom";
+import {buildUrl, copyParams} from "./Util";
 import React from "react";
 
 const resolutions: Array<Resolution> =
@@ -14,37 +15,28 @@ const sortingOptions: Array<{value: RegularSort, label: string}> = [
   { value: { field: "title", direction: "asc" },       label: "Title" },
   { value: { field: "duration", direction: "asc" },    label: "Duration" }];
 
-const randomTokenAlphabet = "abcdefghijklmnopqrstuvwxyz234567";
-const mask30 = 0x3fffffff;
+const defaultSortParam = "date_added;desc"
 
-const encodeBase32Of30Bits = (value: number): string => {
-  let out = "";
-  for (let i = 0; i < 6; i++) {
-    const shift = 25 - i * 5;
-    out += randomTokenAlphabet[(value >>> shift) & 0x1f];
-  }
-  return out;
-};
+export const generateRandomSort = (): RandomSort => ({
+  field: "random",
+  seed: Math.floor(Math.random() * 65536).toString(),
+  asOf: Date.now(),
+})
 
-export const encodeRandomSortToken = (seed: number, timestampMillis: number = Date.now()): string => {
-  const left = Math.floor(timestampMillis / 16384) & mask30;
-  const tsLow = timestampMillis % 16384;
-  const right = ((tsLow << 16) | (seed & 0xffff)) & mask30;
+const parseAsOf = (value: string | null | undefined): number | undefined => {
+  if (!value || !/^\d{1,15}$/.test(value))
+    return undefined
 
-  return encodeBase32Of30Bits(left) + encodeBase32Of30Bits(right);
+  const asOf = parseInt(value, 10)
+  return asOf > 0 ? asOf : undefined
 }
 
-export const generateRandomSeed = (timestampMillis: number = Date.now()): string => {
-  const seed = Math.floor(Math.random() * 65536);
-  return encodeRandomSortToken(seed, timestampMillis);
-}
-
-export const parseSortParam = (param: string): Sort => {
+export const parseSortParam = (param: string, asOf?: string | null): Sort => {
 
   if (param.startsWith("random-")) {
     const seed = param.substring(7)
-    if (/^[a-z2-7]{12}$/.test(seed)) {
-      return { field: "random", seed }
+    if (/^\d{1,5}$/.test(seed) && parseInt(seed, 10) <= 65535) {
+      return { field: "random", seed, asOf: parseAsOf(asOf) }
     }
   }
 
@@ -54,14 +46,30 @@ export const parseSortParam = (param: string): Sort => {
   return { field : field, direction: dir }
 }
 
-export const useSortParam = (): [Sort, (v: Sort) => void] => {
+const sortAsParameter = (sort: Sort): string =>
+  sort.field === "random" ? `random-${sort.seed}` : `${sort.field};${sort.direction}`
 
-  const [param, setParam] = useUrlParam("s", "date_added;desc");
-  const sort: Sort = parseSortParam(param)
-  const updateParam = (s: Sort) => { 
-    setParam(s.field === "random" 
-      ? `random-${s.seed}` 
-      : `${s.field};${s.direction}`) 
+export const useSortParam = (): [Sort, (v: Sort) => void] => {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const urlParams = new URLSearchParams(location.search)
+  const sort: Sort = parseSortParam(urlParams.get("s") || defaultSortParam, urlParams.get("as_of"))
+
+  const updateParam = (s: Sort) => {
+    const newParams = copyParams(urlParams)
+    const sortParam = sortAsParameter(s)
+
+    if (sortParam === defaultSortParam)
+      newParams.delete("s")
+    else
+      newParams.set("s", sortParam)
+
+    if (s.field === "random" && s.asOf !== undefined)
+      newParams.set("as_of", s.asOf.toString())
+    else
+      newParams.delete("as_of")
+
+    navigate(buildUrl(location.pathname, newParams))
   }
 
   return [sort, updateParam];

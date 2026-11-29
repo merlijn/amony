@@ -98,23 +98,21 @@ With `StableRandomSort` in place:
 - **Uploading new files** leaves the relative order of all previously existing documents intact.
 
 To prevent a newly uploaded file from landing on an earlier page and shifting `offset` pagination by 1 during an active
-scroll session, the `random-<token>` parameter packs both the **16-bit random seed** and the **44-bit session start
-timestamp (in milliseconds)** into a 12-character lowercase Base32 token (e.g., `s=random-dirih7hpwmbz`):
+scroll session, a random sort is described by two plain URL parameters (e.g. `s=random-12345&as_of=1795971600123`):
 
-1. **Client-Side Token Generation (`encodeRandomSortToken` in `frontend/src/api/Constants.tsx`):**
-   - Whenever the user clicks **Random** (requesting a new seed), the frontend generates a random 16-bit `seed` and
-     captures `Date.now()` (`timestampMillis`).
-   - It packs the 44-bit timestamp and 16-bit seed into two 30-bit integers and encodes each half as 6 Base32 characters
-     (`[a-z2-7]{12}`). This is a plain encoding, not an obfuscation: the timestamp is not displayed in readable form,
-     but anyone who knows the layout can recover it. The token is not a security boundary.
-2. **Backend Decoding & Timestamp Ceiling (`RandomSortToken` & `SearchRoutes`):**
-   - When `SearchRoutes` receives `sort=random-<token>`, `RandomSortToken.decode(token)` decodes the two 30-bit halves
-     back to `(seed, timestampMillis)`.
-   - `seed` is passed to `SortField.Random(seed)` (`StableRandomSort`).
-   - `timestampMillis` is applied as an upper ceiling on `uploadDateRange.max` (`time_added_l:[* TO timestampMillis]`),
-     combined via `math.min` with any explicit upload date filter `u`.
-   - Any media uploaded _after_ the user generated that random seed is excluded until the user refreshes the random
-     seed, making `offset` pagination immune to concurrent uploads.
+1. **Client-side sort selection (`useSortParam` in `frontend/src/api/Constants.tsx`):**
+   - Whenever the user clicks **Random**, the frontend picks a random 16-bit `seed` and captures `Date.now()` as
+     `as_of`, writing both parameters in a single history update.
+   - Both values stay plain and readable in the URL; there is no encoding or obfuscation. Editing them only changes the
+     order (`seed`) or the visibility window (`as_of`), never any server state.
+2. **Backend handling (`SearchRoutes`):**
+   - `sort=random-<seed>` selects `SortField.Random(seed)`. A malformed random sort (`random-abc`, `random-65536`, ...)
+     is rejected with a `400` instead of silently falling back to another sort.
+   - `as_of` is applied as an upper ceiling on `uploadDateRange.max` (`time_added_l:[* TO as_of]`), combined via
+     `math.min` with any explicit upload date filter `u`, and capped to the server's `now()` so a future value cannot
+     admit uploads that happen mid-scroll. A value in the past is allowed and simply narrows the window.
+   - Any media uploaded _after_ the user clicked Random is excluded until they refresh the seed, making `offset`
+     pagination immune to concurrent uploads.
 
 ---
 

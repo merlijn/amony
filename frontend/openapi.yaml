@@ -1670,6 +1670,15 @@ paths:
         schema:
           type: string
         example: title-asc
+      - name: as_of
+        in: query
+        description: Only include media uploaded before this time (milliseconds since
+          UTC), capped to now. Used with random sorts.
+        required: false
+        schema:
+          type: integer
+          format: int64
+        example: 1771751993045
       - name: min_res
         in: query
         description: The minimum (vertical) resolution

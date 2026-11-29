@@ -120,6 +120,7 @@ export function resourceSelectionToParams(selection: ResourceSelection, offset: 
     no_thumbnail: selection.noThumbnail || undefined,
     content_type: selection.contentTypes?.length ? selection.contentTypes : undefined,
     sort: sort,
+    as_of: selection.sort.field === "random" ? selection.sort.asOf : undefined,
     min_res: resolution?.direction === "min" ? resolution.value : undefined,
     max_res: resolution?.direction === "max" ? resolution.value : undefined,
     d: duration ? rangeAsParameter([duration.direction === "min" ? duration.value * 1000 : undefined, duration.direction === "max" ? duration.value * 1000 : undefined]) : undefined,
