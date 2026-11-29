@@ -144,7 +144,7 @@ const ListView = (props: ListProps) => {
       // Start at the bottom and flip whenever the hovered row would be covered.
       const atBottom = previous
         ? rowIntersectsPreview(rowRect, previous.atBottom) ? !previous.atBottom : previous.atBottom
-        : !rowIntersectsPreview(rowRect, false)
+        : !rowIntersectsPreview(rowRect, true)
 
       return { resource, boxWidthPx, atBottom }
     })
