@@ -19,7 +19,8 @@ services:
       POSTGRES_PASSWORD: ${DATABASE_PASSWORD:-changeme}
     restart: always
     volumes:
-      - ${AMONY_DATA:-./data}/postgres:/var/lib/postgresql/data
+      # A named volume, not a host bind mount: PostgreSQL cannot reliably use macOS/VirtioFS bind mounts for its data dir.
+      - postgres-data:/var/lib/postgresql/data
 
   otel-collector:
     image: otel/opentelemetry-collector:0.166.0@sha256:5dfb40297a8da893e4e9b6b98d3ddbdd9082f73611170d6381e355e08b235334
@@ -146,3 +147,6 @@ services:
     volumes:
       - ./docker/dex/config.yaml.tmpl:/etc/dex/config.yaml.tmpl:ro
     command: ["dex", "serve", "/etc/dex/config.yaml.tmpl"]
+
+volumes:
+  postgres-data:
