@@ -141,11 +141,11 @@ function TopNavBar(props: NavBarProps) {
                 <div key="view-select" className="view-select-container">
                   <button 
                     className = { `button-grid-view ${(props.activeView === 'grid') && "view-selected"}`} 
-                    onClick   = { () => props.onViewChange('grid') }><IoGridOutline />
+                    onClick   = { (e) => { e.currentTarget.blur(); props.onViewChange('grid') } }><IoGridOutline />
                   </button>
                   <button 
                     className = { `button-list-view ${(props.activeView === 'list') && "view-selected"}`} 
-                    onClick   = { () => props.onViewChange('list')}><BsListUl />
+                    onClick   = { (e) => { e.currentTarget.blur(); props.onViewChange('list') } }><BsListUl />
                   </button>
                 </div>
             }
