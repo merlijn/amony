@@ -5,10 +5,8 @@
 .nav-bar-container {
 
   z-index: 200;
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100vw;
+  flex: none;
+  width: 100%;
 
   .top-nav-bar {
 
@@ -16,12 +14,16 @@
     z-index: inherit;
     position: relative;
     display: flex;
-    justify-content: center;
-    width: 100vw;
+    align-items: center;
+    justify-content: flex-start;
+    width: 100%;
+    // Reserve room on the left for the fixed menu button and on the right for
+    // the absolutely positioned profile button.
+    padding: 0 42px;
   
     background-color: var(--bg-secondary);
     height: 47px;
-  
+
     @media only screen and (min-width: map.get(constants.$container-max-widths, md)) {
       background-color: var(--bg-secondary);
     }
@@ -44,11 +46,8 @@
 
     flex-grow: 1;
     max-width: 732px;
+    margin: 0 auto;
     padding: var(--space-3) var(--space-2) !important;
-
-    @media only screen and (max-width: map.get(constants.$container-max-widths, md)) {
-      margin-left: 45px;
-    }
 
     .nav-menu-button {
 

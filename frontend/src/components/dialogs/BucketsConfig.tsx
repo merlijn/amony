@@ -1,5 +1,6 @@
 import {useEffect, useState} from "react";
 import axios from "axios";
+import {Link, useNavigate, useSearchParams} from "react-router-dom";
 import * as RadixDialog from "@radix-ui/react-dialog";
 import {
   adminCreateBucket,
@@ -76,42 +77,81 @@ const syncDescription = (bucket: BucketConfigDto): string => {
   return "Manual"
 }
 
-type EditState = { mode: "create" | "edit", bucket: BucketConfigDto }
+export type BucketsConfigView = "list" | "create" | "edit" | "actions"
 
-const BucketsConfig = () => {
+const BucketsConfig = (props: { view?: BucketsConfigView }) => {
+  const view = props.view ?? "list"
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const bucketId = searchParams.get("bucketId") ?? undefined
+
   const [buckets, setBuckets] = useState<BucketConfigDto[]>([])
+  const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | undefined>(undefined)
-  const [editing, setEditing] = useState<EditState | undefined>(undefined)
   const [deleting, setDeleting] = useState<BucketConfigDto | undefined>(undefined)
-  const [actions, setActions] = useState<BucketConfigDto | undefined>(undefined)
 
   const load = () => {
+    setLoading(true)
     getBuckets()
       .then((data) => { setBuckets(data.flatMap((bucket) => bucket.config ?? [])); setLoadError(undefined) })
       .catch((e) => setLoadError(errorMessage(e, "Failed to load buckets")))
+      .finally(() => setLoading(false))
   }
 
   useEffect(load, [])
 
-  if (editing)
+  const goToList = () => navigate("/admin/buckets", {replace: true})
+
+  const bucket = bucketId ? buckets.find((candidate) => candidate.id === bucketId) : undefined
+
+  if (view === "create") {
     return (
       <BucketForm
-        mode={editing.mode}
-        initial={editing.bucket}
-        onCancel={() => { setEditing(undefined); load() }}
-        onSaved={() => { setEditing(undefined); load() }}
+        key       = "create"
+        mode      = "create"
+        initial   = { newBucket() }
+        onCancel  = { goToList }
+        onSaved   = { () => { load(); goToList() } }
       />
     )
+  }
 
-  if (actions)
-    return <BucketActions bucket={actions} onBack={() => setActions(undefined)} />
+  if (view === "edit" || view === "actions") {
+    if (loading)
+      return <div className="buckets-loading">Loading...</div>
+
+    if (!bucket) {
+      return (
+        <div className="bucket-form">
+          <div className="buckets-error">
+            {bucketId ? `Bucket '${bucketId}' not found.` : "No bucket selected."}
+          </div>
+          <div className="bucket-form-actions">
+            <button className="button-secondary" type="button" onClick={goToList}>Back</button>
+          </div>
+        </div>
+      )
+    }
+
+    if (view === "edit") {
+      return (
+        <BucketForm
+          key       = { bucket.id }
+          mode      = "edit"
+          initial   = { bucket }
+          onCancel  = { goToList }
+          onSaved   = { () => { load(); goToList() } }
+        />
+      )
+    }
+
+    return <BucketActions bucket={bucket} onBack={goToList} />
+  }
 
   return (
     <div className="buckets-config">
       <div className="buckets-toolbar">
-        <button className="button-primary" type="button" onClick={() => setEditing({mode: "create", bucket: newBucket()})}>
-          Add bucket
-        </button>
+        <Link className="button-primary" to="/admin/buckets/create">Add bucket</Link>
       </div>
 
       {loadError && <div className="buckets-error">{loadError}</div>}
@@ -138,14 +178,14 @@ const BucketsConfig = () => {
                 <td>{bucket.requiredRole ? `Role: ${bucket.requiredRole}` : "Public"}</td>
                 <td>{syncDescription(bucket)}</td>
                 <td className="buckets-row-actions">
-                  <button className="button-secondary" type="button" onClick={() => setActions(bucket)}>Actions</button>
-                  <button className="button-secondary" type="button" onClick={() => setEditing({mode: "edit", bucket})}>Edit</button>
+                  <Link className="button-secondary" to={`/admin/buckets/actions?bucketId=${encodeURIComponent(bucket.id)}`}>Actions</Link>
+                  <Link className="button-secondary" to={`/admin/buckets/edit?bucketId=${encodeURIComponent(bucket.id)}`}>Edit</Link>
                   <button className="button-danger" type="button" onClick={() => setDeleting(bucket)}>Delete</button>
                 </td>
               </tr>
             )
           })}
-          {buckets.length === 0 && !loadError && (
+          {buckets.length === 0 && !loadError && !loading && (
             <tr><td colSpan={6} className="buckets-empty">No buckets configured</td></tr>
           )}
         </tbody>

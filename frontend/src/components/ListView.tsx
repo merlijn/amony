@@ -25,6 +25,7 @@ import BulkUpdateTagsDialog from "./dialogs/BulkUpdateTagsDialog";
 import DeleteResourceDialog from "./dialogs/DeleteResourceDialog";
 import ResourceDetailsDialog from "./dialogs/ResourceDetailsDialog";
 import {usePrefs} from "../api/Prefs";
+import {useListener} from "../api/ReactUtils";
 
 type ListProps = {
   selection: ResourceSelection
@@ -33,6 +34,17 @@ type ListProps = {
 
 const initialSearchResult: SearchResponseDto = { offset: 0, total: 0, results: [], tags: [] }
 const rowHeight = 36
+
+/** A hover preview may use at most this fraction of the visible table's width and height. */
+const previewFraction = 0.4
+/** Below this size the preview would not be meaningfully larger than a row thumbnail, so it is skipped. */
+const minPreviewSizePx = 120
+
+type HoverPreview = {
+  resource: ResourceDto
+  atBottom: boolean
+  boxWidthPx: number
+}
 
 /** Small fixed-size thumbnail used in the list rows (54x36 CSS px). */
 const ListThumbnail = ({resource}: {resource: ResourceDto}) => {
@@ -63,10 +75,162 @@ const ListView = (props: ListProps) => {
   const [resourceToDelete, setResourceToDelete] = useState<ResourceDto | undefined>(undefined)
   const [resourceDetails, setResourceDetails] = useState<ResourceDto | undefined>(undefined)
 
+  const [hoverPreview, setHoverPreview] = useState<HoverPreview | undefined>(undefined)
+  const [previewVisible, setPreviewVisible] = useState(false)
+  const [skipSlide, setSkipSlide] = useState(false)
+  const placedRef = useRef(false)
+  const listRef = useRef<HTMLDivElement>(null)
+  const listViewRef = useRef<HTMLDivElement>(null)
+  const headerRef = useRef<HTMLTableSectionElement>(null)
+  const hoveredRowRef = useRef<{ resource: ResourceDto, row: HTMLTableRowElement } | undefined>(undefined)
+  const pointerRef = useRef<{ x: number, y: number } | undefined>(undefined)
+  const scrollEndRef = useRef<number | undefined>(undefined)
+  const scrollingRef = useRef(false)
+  const lastScrollTopRef = useRef(0)
+
   const navigate = useNavigate();
   const session = useContext(SessionContext)
-  const [prefs] = usePrefs()
+  const config = useAppConfig()
+  const [prefs, updatePrefs] = usePrefs()
   const defaultAction = prefs.listView.defaultAction
+  const showHoverPreview = prefs.listView.showHoverPreview
+
+  const previewStateRef = useRef({ showHoverPreview, previewVisible })
+  previewStateRef.current = { showHoverPreview, previewVisible }
+
+  const resultsRef = useRef(searchResult.results)
+  resultsRef.current = searchResult.results
+
+  useEffect(() => {
+    if (!showHoverPreview)
+      setPreviewVisible(false)
+  }, [showHoverPreview])
+
+  useEffect(() => () => {
+    if (scrollEndRef.current !== undefined)
+      window.clearTimeout(scrollEndRef.current)
+  }, [])
+
+  // The first appearance fades in without sliding; later placement changes animate.
+  useEffect(() => {
+    if (!skipSlide)
+      return
+
+    const id = requestAnimationFrame(() => setSkipSlide(false))
+    return () => cancelAnimationFrame(id)
+  }, [skipSlide])
+
+  const rowIntersectsPreview = (row: DOMRect, atBottom: boolean) => {
+    const view = listViewRef.current
+    if (!view)
+      return false
+
+    const viewRect = view.getBoundingClientRect()
+    const width    = viewRect.width * previewFraction
+    const height   = viewRect.height * previewFraction
+    const header   = headerRef.current?.getBoundingClientRect().height ?? 0
+    const left     = viewRect.right - width
+    const top      = atBottom ? viewRect.bottom - height : viewRect.top + header
+
+    return row.left < viewRect.right &&
+      row.right > left &&
+      row.top < top + height &&
+      row.bottom > top
+  }
+
+  const placePreview = (resource: ResourceDto, row: HTMLTableRowElement) => {
+    const scroller = listRef.current
+    if (!scroller)
+      return
+
+    const { width, height } = scroller.getBoundingClientRect()
+    const boxWidthPx = width * previewFraction
+
+    if (boxWidthPx < minPreviewSizePx || height * previewFraction < minPreviewSizePx) {
+      setPreviewVisible(false)
+      return
+    }
+
+    const rowRect = row.getBoundingClientRect()
+    const firstPlacement = !placedRef.current
+    placedRef.current = true
+
+    if (firstPlacement)
+      setSkipSlide(true)
+
+    setHoverPreview(previous => {
+      // Start at the bottom and flip whenever the hovered row would be covered.
+      const atBottom = previous
+        ? rowIntersectsPreview(rowRect, previous.atBottom) ? !previous.atBottom : previous.atBottom
+        : !rowIntersectsPreview(rowRect, true)
+
+      return { resource, boxWidthPx, atBottom }
+    })
+    setPreviewVisible(true)
+  }
+
+  // Keep the preview while scrolling, then update it to the row under the pointer.
+  const handleListScroll = () => {
+    scrollingRef.current = true
+    lastScrollTopRef.current = listRef.current?.scrollTop ?? lastScrollTopRef.current
+
+    if (scrollEndRef.current !== undefined)
+      window.clearTimeout(scrollEndRef.current)
+
+    scrollEndRef.current = window.setTimeout(() => {
+      scrollEndRef.current = undefined
+      scrollingRef.current = false
+
+      const { showHoverPreview, previewVisible } = previewStateRef.current
+      const pointer = pointerRef.current
+      if (!showHoverPreview || !previewVisible || !pointer)
+        return
+
+      const row = document.elementFromPoint(pointer.x, pointer.y)?.closest<HTMLTableRowElement>("tbody tr")
+      const resource = row ? resultsRef.current[row.sectionRowIndex] : undefined
+      if (!row || !resource)
+        return
+
+      hoveredRowRef.current = { resource, row }
+      placePreview(resource, row)
+    }, 150)
+  }
+
+  const showPreview = (resource: ResourceDto, row: HTMLTableRowElement) => {
+    hoveredRowRef.current = { resource, row }
+
+    // A scroll can move a new row under the pointer before its scroll event is
+    // dispatched, so also detect it by the position change itself.
+    const scroller = listRef.current
+    if (scroller && scroller.scrollTop !== lastScrollTopRef.current) {
+      handleListScroll()
+      return
+    }
+
+    if (showHoverPreview && !scrollingRef.current)
+      placePreview(resource, row)
+  }
+
+  // Space toggles the preview; enabling it applies to the row that is already hovered.
+  useListener('keydown', (event: KeyboardEvent) => {
+    if (event.code !== 'Space' || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+      return
+
+    const target = event.target
+    if (target instanceof HTMLElement && target.closest('input, textarea, select, button, a, video, audio, [contenteditable="true"], [role="dialog"]'))
+      return
+
+    event.preventDefault()
+    updatePrefs({listView: {...prefs.listView, showHoverPreview: !showHoverPreview}})
+
+    if (showHoverPreview) {
+      setPreviewVisible(false)
+    } else {
+      const hovered = hoveredRowRef.current
+      if (hovered)
+        placePreview(hovered.resource, hovered.row)
+    }
+  })
 
   const handleDefaultAction = (resource: ResourceDto) => {
     if (defaultAction === 'show-info')
@@ -235,17 +399,23 @@ const ListView = (props: ListProps) => {
 
   return (
     <>
+      <div
+        className    = "list-view"
+        ref          = { listViewRef }
+        onMouseMove  = { (e) => { pointerRef.current = { x: e.clientX, y: e.clientY } } }
+        onMouseLeave = { () => { pointerRef.current = undefined; hoveredRowRef.current = undefined; setPreviewVisible(false) } }>
       <InfiniteScroll
         className="list-container"
+        ref={listRef}
+        onScroll={handleListScroll}
         fetchContent={() => {
           if (!isFetching && fetchMore) setIsFetching(true);
             fetchData(searchResult.results)
         }}
-        scrollType='page'
       >
       <table className="list-table">
       { colGroup }
-      <thead>
+      <thead ref={headerRef} onMouseEnter={() => { hoveredRowRef.current = undefined; setPreviewVisible(false) }}>
         {selectedItems.length > 0 ? actionBar : headers}
       </thead>
       <tbody>
@@ -253,7 +423,12 @@ const ListView = (props: ListProps) => {
         {
           searchResult.results.map((resource, index) => {
             return (
-              <tr key={`row-${resource.resourceId}`} className="list-row" onClick={() => handleDefaultAction(resource)}>
+              <tr
+                key={`row-${resource.resourceId}`}
+                className="list-row"
+                onClick={() => handleDefaultAction(resource)}
+                onMouseEnter={(e) => showPreview(resource, e.currentTarget)}
+              >
                 {
                   session.isAdmin() &&
                     <td key="select" className="list-select" onClick={(e) => { e.stopPropagation(); toggle(index) }}>
@@ -296,6 +471,20 @@ const ListView = (props: ListProps) => {
         </tbody>
         </table>
       </InfiniteScroll>
+
+      <div
+        className = { `list-hover-preview ${(hoverPreview?.atBottom ?? true) ? "at-bottom" : "at-top"} ${skipSlide ? "no-slide" : ""} ${previewVisible && showHoverPreview ? "visible" : ""}` }
+        aria-hidden = "true"
+      >
+        { hoverPreview &&
+          <img
+            className = "list-hover-preview-image"
+            src       = { thumbnailUrl(hoverPreview.resource, config, hoverPreview.boxWidthPx) }
+            alt       = ""
+          />
+        }
+      </div>
+      </div>
 
       <BulkUpdateTagsDialog
         visible           = { showBulkTagModal }

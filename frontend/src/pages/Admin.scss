@@ -1,0 +1,27 @@
+@use 'src/App.scss' as *;
+
+.admin-page {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  background-color: var(--bg-primary);
+}
+
+.admin-title {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.admin-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-9);
+}
+
+.admin-tabs {
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+}

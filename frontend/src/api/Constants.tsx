@@ -131,6 +131,7 @@ const defaultPrefs: Prefs = {
   },
   listView: {
     defaultAction: "view",
+    showHoverPreview: false,
   },
 }
 

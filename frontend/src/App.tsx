@@ -1,4 +1,4 @@
-import {BrowserRouter, Route, Routes, useParams} from 'react-router-dom';
+import {BrowserRouter, Outlet, Route, Routes, useParams} from 'react-router-dom';
 import React, {lazy, Suspense, useMemo, use} from 'react';
 import {Constants, SessionContext} from "./api/Constants";
 import {ConfigContext, AppConfig, defaultAppConfig} from "./api/ConfigContext";
@@ -9,7 +9,9 @@ import {SessionInfo} from "./api/Model";
 import {ThemeProvider} from "./ThemeContext";
 import {EventBusProvider} from "./components/common/EventBus";
 import LoginPage from "./pages/LoginPage";
+import AppShell from "./components/navigation/AppShell";
 
+const Admin = lazy(() => import('./pages/Admin'));
 const Compilation = lazy(() => import('./pages/Compilation'));
 const Main = lazy(() => import('./pages/Main'));
 const VideoWall = lazy(() => import('./pages/VideoWall'));
@@ -63,6 +65,14 @@ function App() {
   );
 }
 
+function AppShellLayout() {
+  return (
+    <AppShell>
+      <Outlet />
+    </AppShell>
+  )
+}
+
 function SessionGate({ sessionPromise, configPromise }: {
   sessionPromise: Promise<SessionInfo | null>,
   configPromise: Promise<AppConfig>
@@ -78,8 +88,11 @@ function SessionGate({ sessionPromise, configPromise }: {
     <ConfigContext.Provider value={config}>
       <SessionContext.Provider value={session}>
         <Routes>
-          <Route path="/" element={<Main />} />
-          <Route path="/search" element={<Main />} />
+          <Route element={<AppShellLayout />}>
+            <Route path="/" element={<Main />} />
+            <Route path="/search" element={<Main />} />
+            <Route path="/admin/*" element={<Admin />} />
+          </Route>
           <Route path="/video-wall" element={<VideoWall />} />
           <Route path="/compilation" element={<Compilation />} />
         </Routes>
