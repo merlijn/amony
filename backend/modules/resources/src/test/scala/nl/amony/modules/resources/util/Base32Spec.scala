@@ -46,6 +46,28 @@ class Base32Spec extends AnyWordSpecLike {
       }
     }
 
+    "encoding edge cases" should {
+
+      "encode an empty array to an empty string" in
+        assert(Base32.encode(Array.emptyByteArray) == "")
+
+      "match a bit-by-bit reference implementation for any length" in {
+        def reference(bytes: Array[Byte]): String =
+          bytes
+            .flatMap(b => (7 to 0 by -1).map(i => (b >> i) & 1))
+            .grouped(5)
+            .map(group => Base32.alphabet(group.foldLeft(0)((acc, bit) => (acc << 1) | bit)))
+            .mkString
+
+        val rnd = new scala.util.Random(42)
+
+        (0 to 25).foreach { length =>
+          val bytes = rnd.nextBytes(length)
+          assert(Base32.encode(bytes) == reference(bytes), s"length $length")
+        }
+      }
+    }
+
     "encoding an arbitrary byte sequence" should {
 
       "match the Apache Commons Codec implementation" in {
