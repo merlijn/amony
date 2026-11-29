@@ -107,7 +107,7 @@ export function resourceSelectionToParams(selection: ResourceSelection, offset: 
   const nowMillis = Date.now()
 
   const sort = selection.sort.field === "random"
-    ? `random-${selection.sort.seed.toString().padStart(5, '0')}`
+    ? `random-${selection.sort.seed}`
     : `${selection.sort.field}-${selection.sort.direction}`;
 
   return {

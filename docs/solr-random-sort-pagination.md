@@ -1,0 +1,118 @@
+# Stable Seeded Random Sorting & Pagination in Apache Solr
+
+## The Problem
+
+Amony supports random sorting with a seed (e.g., `sort=random-12345`) so a user can scroll through a randomized feed
+page by page (`offset = 0, 20, 40, ...`).
+
+Originally, this used Apache Solr's built-in `solr.RandomSortField` (`random_<seed>`). However, `RandomSortField` has a
+fatal flaw for pagination in a multi-user or actively updated system: **any change to the Solr index completely
+reshuffles the random order for every seed**.
+
+### Why `solr.RandomSortField` Reshuffles on Every Commit
+
+Inside Solr's `RandomSortField`, the pseudo-random sort value for a document is computed by hashing:
+
+1. The dynamic field name (`"random_" + seed`).
+2. The internal Lucene segment offset and segment-local document number (`docId`).
+3. **The `DirectoryReader.getVersion()` number** (the index commit version).
+
+Because `DirectoryReader.getVersion()` increments on **every commit**—whether someone uploads a video, deletes a file,
+or merely edits a tag on an existing resource—every document receives a brand-new random value after a commit. As a
+result, fetching Page 2 after any background index update returns a freshly shuffled permutation, causing duplicate
+items from Page 1 to reappear and other items to be skipped.
+
+---
+
+## Decomposing the Solution
+
+To prevent duplicate results when paginating a random query, there are **two distinct issues** to address:
+
+1. **Commit Instability (Global Reshuffle):** Updating metadata (e.g., tags or paths) or committing new segments must
+   not change the random order of existing documents.
+2. **Offset Shift on New Uploads:** Even when existing documents keep their exact relative order, inserting a brand-new
+   document whose random position happens to fall on an earlier page (before the user's current `offset`) shifts all
+   subsequent array indices right by 1, causing the last item of Page $N$ to repeat as the first item of Page $N+1$.
+
+---
+
+## 1. Solving Commit Instability: Two Options
+
+In both options, the core principle is the same: **a document's random sort position must be a pure, deterministic
+function of `(resource_id, seed)`**, independent of internal Lucene `docId`s and index commit versions.
+
+Because Solr will eventually move from `EmbeddedSolrServer` to a separate container, we evaluate both options with an
+external Solr deployment in mind:
+
+| Criterion                    | Option A: Built-in Solr Function Query (Recommended)      | Option B: Custom Solr `FieldType` Plugin JAR                   |
+| ---------------------------- | --------------------------------------------------------- | -------------------------------------------------------------- |
+| **Container deployment**     | Works on stock, unmodified official `solr` Docker image   | Requires building a custom Solr image with a plugin JAR        |
+| **Maintenance**              | Uses standard Solr query syntax (`mod`, `sum`, `product`) | Coupled to internal Lucene/Solr Java comparator APIs           |
+| **Schema changes**           | Uses existing `*_i` (`pint` with `docValues="true"`)      | Requires custom `<fieldType>` registration in `managed-schema` |
+| **Stability across commits** | 100% deterministic per `(resource_id, seed)`              | 100% deterministic per `(resource_id, seed)`                   |
+
+### Recommendation: Option A (`StableRandomSort` via Built-in Function Queries)
+
+Option A is recommended and implemented in `nl.amony.modules.search.solr.StableRandomSort` because it achieves 100%
+commit-stable seeded random ordering using **vanilla Solr**, requiring no custom Solr container image or binary plugins.
+
+#### How `StableRandomSort` Works
+
+1. **Deterministic Document Coordinates at Index Time (`SolrIndexer`):** When indexing a resource, two static integer
+   coordinates `(hash_a_i, hash_b_i)` in `[0, 4093)` are derived from `resourceId` using `MurmurHash3` with two
+   independent seeds: $$x_a = \text{MurmurHash3}_1(\text{resourceId}) \bmod 4093$$
+   $$x_b = \text{MurmurHash3}_2(\text{resourceId}) \bmod 4093$$ Because `*_i` is mapped to `solr.IntPointField` with
+   `docValues="true"`, Solr keeps these integers in column-oriented memory (`DocValues`) for fast sorting, and preserves
+   them across both full re-inserts (tag updates) and atomic updates (path moves).
+
+2. **2D Affine Permutation at Query Time (`SolrSearchService`):** Given a query `seed`, `StableRandomSort` uses
+   `SplitMix64` to derive an invertible $2 \times 2$ matrix $\begin{pmatrix} a_1 & b_1 \\ a_2 & b_2 \end{pmatrix}$ and
+   translation vector $\begin{pmatrix} c_1 \\ c_2 \end{pmatrix}$ over the finite field $\mathbb{F}_{4093}$ (where $P =
+   4093$ is prime and $a_i, b_i \in [1, 2046]$), and constructs a three-level sort clause:
+
+   ```text
+   mod(sum(product(hash_a_i,a1),sum(product(hash_b_i,b1),c1)),4093) desc,
+   mod(sum(product(hash_a_i,a2),sum(product(hash_b_i,b2),c2)),4093) desc,
+   id desc
+   ```
+
+3. **Why $P = 4093$ Guarantees Exact Arithmetic in Solr:** Solr's built-in `product`, `sum`, and `mod` functions
+   (`DualFloatFunction`) evaluate using 32-bit IEEE-754 `float`s, which represent all integers up to $2^{24} =
+   16,777,216$ with **100% exact integer precision**.
+   - With $P = 4093 < 2^{12}$ and multipliers $a_i, b_i \le 2046$, the maximum possible intermediate value before `mod`
+     is: $$2046 \times 4092 + 2046 \times 4092 + 4092 = 16,748,556 < 16,777,216 = 2^{24}$$
+   - Every intermediate product and sum is an exact integer in 32-bit floating-point arithmetic, avoiding any rounding
+     artifacts.
+   - Because $\det \begin{pmatrix} a_1 & b_1 \\ a_2 & b_2 \end{pmatrix} \not\equiv 0 \pmod{4093}$ is enforced for all
+     seeds, the transformation $(x_a, x_b) \mapsto (y_1, y_2)$ is a true bijection across $4093^2 \approx 16.75\text{M}$
+     distinct coordinate buckets, with `id` deterministically breaking any remaining ties.
+
+---
+
+## 2. Solving Offset Shifts When New Media Is Uploaded Mid-Scroll
+
+With `StableRandomSort` in place:
+
+- **Tagging, renaming, or moving files** does not alter any document's `(hash_a_i, hash_b_i)` or `id`, so the random
+  order does not change at all.
+- **Uploading new files** leaves the relative order of all previously existing documents intact.
+
+To prevent a newly uploaded file from landing on an earlier page and shifting `offset` pagination by 1 during an active
+scroll session, the `random-<token>` parameter encodes both the **16-bit random seed** and the **44-bit session start
+timestamp (in milliseconds)** into a single obfuscated 12-character lowercase Base32 token (e.g.,
+`s=random-bm562rdcn3rl`):
+
+1. **Client-Side Token Generation (`encodeRandomSortToken` in `frontend/src/api/Constants.tsx`):**
+   - Whenever the user clicks **Random** (requesting a new seed), the frontend generates a random 16-bit `seed` and
+     captures `Date.now()` (`timestampMillis`).
+   - It packs the 44-bit timestamp and 16-bit seed into two 30-bit integers, runs a 6-round Feistel permutation so that
+     any 1ms or 1-bit change avalanches across the entire token, and encodes the two 30-bit halves into 12 Base32
+     characters (`[a-z2-7]{12}`).
+2. **Backend Decoding & Timestamp Ceiling (`RandomSortToken` & `SearchRoutes`):**
+   - When `SearchRoutes` receives `sort=random-<token>`, `RandomSortToken.decode(token)` reverses the 6-round Feistel
+     permutation to recover `(seed, timestampMillis)`.
+   - `seed` is passed to `SortField.Random(seed)` (`StableRandomSort`).
+   - `timestampMillis` is applied as an upper ceiling on `uploadDateRange.max` (`time_added_l:[* TO timestampMillis]`),
+     combined via `math.min` with any explicit upload date filter `u`.
+   - Any media uploaded _after_ the user generated that random seed is excluded until the user refreshes the random
+     seed, making `offset` pagination immune to concurrent uploads.

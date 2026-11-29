@@ -14,16 +14,49 @@ const sortingOptions: Array<{value: RegularSort, label: string}> = [
   { value: { field: "title", direction: "asc" },       label: "Title" },
   { value: { field: "duration", direction: "asc" },    label: "Duration" }];
 
-export const generateRandomSeed = (): number => {
-  return Math.floor(10000 + Math.random() * 90000);
+const randomTokenAlphabet = "abcdefghijklmnopqrstuvwxyz234567";
+const mask30 = 0x3fffffff;
+
+const feistelRound = (value: number, round: number): number => {
+  let h = (value ^ Math.imul(round, 0x9e3779b9) ^ 0x85ebca6b) | 0;
+  h = Math.imul(h ^ (h >>> 16), 0x7feb352d);
+  h = Math.imul(h ^ (h >>> 15), 0x846ca68b);
+  return (h ^ (h >>> 16)) & mask30;
+};
+
+const encodeBase32Of30Bits = (value: number): string => {
+  let out = "";
+  for (let i = 0; i < 6; i++) {
+    const shift = 25 - i * 5;
+    out += randomTokenAlphabet[(value >>> shift) & 0x1f];
+  }
+  return out;
+};
+
+export const encodeRandomSortToken = (seed: number, timestampMillis: number = Date.now()): string => {
+  let left = Math.floor(timestampMillis / 16384) & mask30;
+  const tsLow = timestampMillis % 16384;
+  let right = ((tsLow << 16) | (seed & 0xffff)) & mask30;
+
+  for (let r = 0; r < 6; r++) {
+    const nextRight = (left ^ feistelRound(right, r)) & mask30;
+    left = right;
+    right = nextRight;
+  }
+
+  return encodeBase32Of30Bits(left) + encodeBase32Of30Bits(right);
+}
+
+export const generateRandomSeed = (timestampMillis: number = Date.now()): string => {
+  const seed = Math.floor(Math.random() * 65536);
+  return encodeRandomSortToken(seed, timestampMillis);
 }
 
 export const parseSortParam = (param: string): Sort => {
 
   if (param.startsWith("random-")) {
-    const seedStr = param.substring(7)
-    const seed = parseInt(seedStr, 10)
-    if (!isNaN(seed) && seedStr.length === 5) {
+    const seed = param.substring(7)
+    if (/^[a-z2-7]{12}$/.test(seed)) {
       return { field: "random", seed }
     }
   }
@@ -40,7 +73,7 @@ export const useSortParam = (): [Sort, (v: Sort) => void] => {
   const sort: Sort = parseSortParam(param)
   const updateParam = (s: Sort) => { 
     setParam(s.field === "random" 
-      ? `random-${s.seed.toString().padStart(5, '0')}` 
+      ? `random-${s.seed}` 
       : `${s.field};${s.direction}`) 
   }
 

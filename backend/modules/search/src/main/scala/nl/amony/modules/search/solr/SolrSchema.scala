@@ -25,6 +25,8 @@ private[search] object SolrSchema:
     val duration           = "duration_i"
     val fps                = "fps_f"
     val resourceType       = "resource_type_s"
+    val randomA            = "hash_a_i"
+    val randomB            = "hash_b_i"
 
     // TODO: the Solr schema has no boolean dynamic field, so streamability is stored as a string
     //  ("true"/"false") and an absent field means unknown. Revisit if a *_b dynamic field is added.

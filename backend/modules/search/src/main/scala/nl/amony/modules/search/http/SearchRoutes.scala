@@ -85,7 +85,7 @@ private[search] object SearchRoutes extends RoutesModule:
       .map(_._1)
 
   private val durationPattern = raw"(\d*)-(\d*)".r
-  private val randomPattern   = raw"random-(\d{5})".r
+  private val randomPattern   = raw"random-([a-z2-7]{12})".r
   private val sortPattern     = raw"(\w+)(?:-(asc|desc))?".r
 
   def apply(searchService: SearchService, config: SearchConfig, buckets: BucketRegistry)(
@@ -108,9 +108,11 @@ private[search] object SearchRoutes extends RoutesModule:
           val (minDuration, maxDuration)     = parseRange(queryDto.d)
           val (minUploadDate, maxUploadDate) = parseRange(queryDto.u)
 
-          val sortOption: SortOption = queryDto.sort.flatMap {
-            case randomPattern(seedStr)  =>
-              Try(seedStr.toInt).toOption.map(seed => SortOption(SortField.Random(seed), Desc))
+          val (sortOption, randomTimestamp) = queryDto.sort.flatMap {
+            case randomPattern(token)    =>
+              RandomSortToken.decode(token).map { case (seed, timestampMillis) =>
+                (SortOption(SortField.Random(seed), Desc), Some(timestampMillis))
+              }
             case sortPattern(field, dir) =>
               val sortField: SortField = field match
                 case "title"      => Title
@@ -119,9 +121,13 @@ private[search] object SearchRoutes extends RoutesModule:
                 case "date_added" => DateAdded
                 case _            => Title
               val sortDir              = if dir == "desc" then Desc else Asc
-              Some(SortOption(sortField, sortDir))
+              Some((SortOption(sortField, sortDir), None))
             case _                       => None
-          }.getOrElse(SortOption(Title, Asc))
+          }.getOrElse((SortOption(Title, Asc), None))
+
+          val effectiveMaxUploadDate = (maxUploadDate, randomTimestamp) match
+            case (Some(explicitMax), Some(sessionMax)) => Some(math.min(explicitMax, sessionMax))
+            case (explicitMax, sessionMax)             => explicitMax.orElse(sessionMax)
 
           def query(excludeBuckets: Set[BucketId]) = Query(
             q               = queryDto.q.map(s => sanitize(s, 64, c => c.isLetterOrDigit || c.isWhitespace)),
@@ -133,7 +139,7 @@ private[search] object SearchRoutes extends RoutesModule:
             excludeBuckets  = excludeBuckets,
             resolutionRange = ResolutionRange(min = queryDto.minRes, max = queryDto.maxRes),
             durationRange   = DurationRange(minDuration, maxDuration),
-            uploadDateRange = UploadDateRange(minUploadDate, maxUploadDate),
+            uploadDateRange = UploadDateRange(minUploadDate, effectiveMaxUploadDate),
             sort            = Some(sortOption),
             untagged        = queryDto.untagged.filter(identity),
             streamable      = queryDto.streamable,

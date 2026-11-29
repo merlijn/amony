@@ -1,16 +1,55 @@
 package nl.amony.modules.search.solr
 
+import java.nio.file.Files
+
+import cats.effect.IO
+import cats.effect.unsafe.implicits.global
 import org.apache.solr.common.SolrDocument
 import org.apache.solr.common.params.CommonParams
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpecLike
 
+import nl.amony.modules.auth.api.UserId
+import nl.amony.modules.resources.api.*
 import nl.amony.modules.search.SolrConfig
-import nl.amony.modules.search.api.{ContentTypeGroup, Query}
+import nl.amony.modules.search.api.SortDirection.Desc
+import nl.amony.modules.search.api.SortField.Random
+import nl.amony.modules.search.api.{ContentTypeGroup, Query, SortOption, UploadDateRange}
 
 class SolrSearchServiceSpec extends AnyWordSpecLike with Matchers {
 
   private val search = SolrSearchService(SolrConfig(path = "", commitWithinMillis = 0), null)
+
+  private def makeResource(index: Int, timeAdded: Long = 1000L, tags: Set[String] = Set.empty): ResourceInfo =
+    ResourceInfo(
+      bucketId         = BucketId("media"),
+      resourceId       = ResourceId(f"res-$index%04d"),
+      userId           = UserId("user-1"),
+      path             = ResourcePath(f"videos/clip-$index%04d.mp4"),
+      size             = 1000L + index,
+      partialHash      = f"hash-$index%04d",
+      contentMeta      = ContentMeta.indexed(
+        properties  = Some(VideoProperties(1920, 1080, 30.0f, 60, Some("h264"))),
+        contentType = Some("video/mp4"),
+        streamable  = Some(true)
+      ),
+      timeAdded        = Some(timeAdded),
+      timeLastModified = Some(timeAdded),
+      tags             = tags.map(Tag.user)
+    )
+
+  private def withEmbeddedSolr[A](test: (SolrIndexer, SolrSearchService) => IO[A]): A = {
+    val tempDir = Files.createTempDirectory("amony-solr-spec-")
+    val config  = SolrConfig(path = tempDir.toString, commitWithinMillis = 0)
+    SolrResource
+      .make(config)
+      .use { solrClient =>
+        val indexer       = SolrIndexer(config, solrClient)
+        val searchService = SolrSearchService(config, solrClient)
+        test(indexer, searchService)
+      }
+      .unsafeRunSync()
+  }
 
   "SolrSearchService" when {
 
@@ -76,6 +115,89 @@ class SolrSearchServiceSpec extends AnyWordSpecLike with Matchers {
 
       "not filter on content type when all groups are selected" in {
         search.toSolrQuery(Query(n = 1, contentTypes = ContentTypeGroup.values.toSet)).get(CommonParams.Q) should not include "content_type_s"
+      }
+    }
+
+    "sorting randomly with a seed" should {
+
+      "generate a deterministic function query sort clause instead of random_seed" in {
+        val sortParam = search.toSolrQuery(Query(n = 1, sort = Some(SortOption(Random(12345), Desc)))).get(CommonParams.SORT)
+        sortParam should include("mod(sum(product(hash_a_i,")
+      }
+
+      "preserve the exact random order across commits when tags or paths are updated, and preserve relative order when new items are added" in {
+        withEmbeddedSolr { (indexer, searchService) =>
+          val initialResources = (1 to 30).map(i => makeResource(i, timeAdded = 1000L)).toList
+          val seed             = 12345
+          val randomSort       = Some(SortOption(Random(seed), Desc))
+
+          for
+            _        <- indexer.indexAll(fs2.Stream.emits(initialResources))
+            _        <- indexer.forceCommit()
+            baseline <- searchService.searchMedia(Query(n = 30, sort = randomSort))
+            baseIds   = baseline.results.map(_.resourceId)
+
+            // Different seed produces a different permutation
+            otherSeed <- searchService.searchMedia(Query(n = 30, sort = Some(SortOption(Random(54321), Desc))))
+            _          = otherSeed.results.map(_.resourceId) should not equal baseIds
+            _          = otherSeed.results.map(_.resourceId).toSet shouldBe baseIds.toSet
+
+            // Fetch page 1 (items 0..9) before any index changes
+            page1 <- searchService.searchMedia(Query(n = 10, offset = Some(0), sort = randomSort))
+
+            // Simulate user adding a tag to an existing resource and committing
+            updatedResource = initialResources.head.copy(tags = Set(Tag.user("favorite")))
+            _              <- indexer.processEvent(ResourceUserMetaUpdated(updatedResource, None, None, Set(Tag.user("favorite")), Set.empty))
+            _              <- indexer.forceCommit()
+
+            // Simulate moving a resource (atomic update) and committing
+            movedResource = initialResources(1)
+            _            <- indexer.processEvent(ResourceMoved(
+                              movedResource.bucketId,
+                              movedResource.resourceId,
+                              movedResource.path,
+                              ResourcePath("videos/moved.mp4")
+                            ))
+            _            <- indexer.forceCommit()
+
+            // Fetch page 2 (items 10..19) and page 3 (items 20..29) after the commits
+            page2 <- searchService.searchMedia(Query(n = 10, offset = Some(10), sort = randomSort))
+            page3 <- searchService.searchMedia(Query(n = 10, offset = Some(20), sort = randomSort))
+
+            pagedIds = (page1.results ++ page2.results ++ page3.results).map(_.resourceId)
+            _        = pagedIds shouldBe baseIds
+            _        = pagedIds.distinct.size shouldBe 30
+
+            // Simulate uploading new resources after the scroll session started (timeAdded = 2000L)
+            newResources = (31 to 40).map(i => makeResource(i, timeAdded = 2000L)).toList
+            _           <- indexer.indexAll(fs2.Stream.emits(newResources))
+            _           <- indexer.forceCommit()
+
+            // Relative order of the original 30 resources is completely unchanged even without a date filter
+            allAfterUpload <- searchService.searchMedia(Query(n = 40, sort = randomSort))
+            _               = allAfterUpload.results.map(_.resourceId).filter(baseIds.toSet) shouldBe baseIds
+
+            // With an uploadDateRange ceiling matching the session start, offset pagination across the upload has zero repeats or skips
+            sessionRange      = UploadDateRange(min = None, max = Some(1000L))
+            page2AfterUpload <- searchService.searchMedia(Query(n = 10, offset = Some(10), sort = randomSort, uploadDateRange = sessionRange))
+            page3AfterUpload <- searchService.searchMedia(Query(n = 10, offset = Some(20), sort = randomSort, uploadDateRange = sessionRange))
+            _                 = (page1.results ++ page2AfterUpload.results ++ page3AfterUpload.results).map(_.resourceId) shouldBe baseIds
+
+            // Simulate deleting a resource from page 1 while scrolling
+            deletedPage1Id      = page1.results.head.resourceId
+            deletedResource     = initialResources.find(_.resourceId == deletedPage1Id).get
+            _                  <- indexer.processEvent(ResourceDeleted(deletedResource))
+            _                  <- indexer.forceCommit()
+            allAfterDelete     <- searchService.searchMedia(Query(n = 30, sort = randomSort, uploadDateRange = sessionRange))
+            _                   = allAfterDelete.results.map(_.resourceId) shouldBe baseIds.filterNot(_ == deletedPage1Id)
+            page2AfterDelete   <- searchService.searchMedia(Query(n = 10, offset = Some(10), sort = randomSort, uploadDateRange = sessionRange))
+            page3AfterDelete   <- searchService.searchMedia(Query(n = 10, offset = Some(20), sort = randomSort, uploadDateRange = sessionRange))
+            pagedIdsAfterDelete = (page1.results ++ page2AfterDelete.results ++ page3AfterDelete.results).map(_.resourceId)
+            // Hard deletion shifts offset left by 1 (skipping baseIds(10)), but never causes any duplicate results
+            _                   = pagedIdsAfterDelete.distinct.size shouldBe pagedIdsAfterDelete.size
+            _                   = pagedIdsAfterDelete shouldBe (baseIds.take(10) ++ baseIds.drop(11))
+          yield ()
+        }
       }
     }
   }
