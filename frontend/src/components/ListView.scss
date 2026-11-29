@@ -14,21 +14,30 @@ $header-height: 44px;
 .list-hover-preview {
   position: absolute;
   right: 0;
+  top: 0;
   width: 40%;
   height: 40%;
   display: flex;
   justify-content: flex-end;
   z-index: 20;
   pointer-events: none;
+  opacity: 0;
+  transform: translateY($header-height);
+  transition: transform 500ms ease, opacity 500ms ease;
 
   &.at-top {
-    top: $header-height;
+    transform: translateY($header-height);
     align-items: flex-start;
   }
 
   &.at-bottom {
-    bottom: 0;
+    // 150% of the element's own 40% height puts its bottom on the container's bottom.
+    transform: translateY(150%);
     align-items: flex-end;
+  }
+
+  &.visible {
+    opacity: 1;
   }
 
   .list-hover-preview-image {

@@ -76,6 +76,7 @@ const ListView = (props: ListProps) => {
   const [resourceDetails, setResourceDetails] = useState<ResourceDto | undefined>(undefined)
 
   const [hoverPreview, setHoverPreview] = useState<HoverPreview | undefined>(undefined)
+  const [previewVisible, setPreviewVisible] = useState(false)
   const listRef = useRef<HTMLDivElement>(null)
   const listViewRef = useRef<HTMLDivElement>(null)
   const headerRef = useRef<HTMLTableSectionElement>(null)
@@ -90,7 +91,7 @@ const ListView = (props: ListProps) => {
 
   useEffect(() => {
     if (!showHoverPreview)
-      setHoverPreview(undefined)
+      setPreviewVisible(false)
   }, [showHoverPreview])
 
   // Scrolling moves the rows relative to the preview, so its placement would go stale.
@@ -101,7 +102,7 @@ const ListView = (props: ListProps) => {
 
     const hidePreview = () => {
       hoveredRowRef.current = undefined
-      setHoverPreview(undefined)
+      setPreviewVisible(false)
     }
     scroller.addEventListener("scroll", hidePreview)
     return () => scroller.removeEventListener("scroll", hidePreview)
@@ -134,7 +135,7 @@ const ListView = (props: ListProps) => {
     const boxWidthPx = width * previewFraction
 
     if (boxWidthPx < minPreviewSizePx || height * previewFraction < minPreviewSizePx) {
-      setHoverPreview(undefined)
+      setPreviewVisible(false)
       return
     }
 
@@ -148,6 +149,7 @@ const ListView = (props: ListProps) => {
 
       return { resource, boxWidthPx, atBottom }
     })
+    setPreviewVisible(true)
   }
 
   const showPreview = (resource: ResourceDto, row: HTMLTableRowElement) => {
@@ -169,7 +171,7 @@ const ListView = (props: ListProps) => {
     updatePrefs({listView: {...prefs.listView, showHoverPreview: !showHoverPreview}})
 
     if (showHoverPreview) {
-      setHoverPreview(undefined)
+      setPreviewVisible(false)
     } else {
       const hovered = hoveredRowRef.current
       if (hovered)
@@ -347,7 +349,7 @@ const ListView = (props: ListProps) => {
       <div
         className   = "list-view"
         ref         = { listViewRef }
-        onMouseLeave = { () => { hoveredRowRef.current = undefined; setHoverPreview(undefined) } }>
+        onMouseLeave = { () => { hoveredRowRef.current = undefined; setPreviewVisible(false) } }>
       <InfiniteScroll
         className="list-container"
         ref={listRef}
@@ -358,7 +360,7 @@ const ListView = (props: ListProps) => {
       >
       <table className="list-table">
       { colGroup }
-      <thead ref={headerRef} onMouseEnter={() => { hoveredRowRef.current = undefined; setHoverPreview(undefined) }}>
+      <thead ref={headerRef} onMouseEnter={() => { hoveredRowRef.current = undefined; setPreviewVisible(false) }}>
         {selectedItems.length > 0 ? actionBar : headers}
       </thead>
       <tbody>
@@ -415,15 +417,18 @@ const ListView = (props: ListProps) => {
         </table>
       </InfiniteScroll>
 
-      { hoverPreview && showHoverPreview &&
-        <div className = { `list-hover-preview ${hoverPreview.atBottom ? "at-bottom" : "at-top"}` } aria-hidden="true">
+      <div
+        className = { `list-hover-preview ${hoverPreview?.atBottom ? "at-bottom" : "at-top"} ${previewVisible && showHoverPreview ? "visible" : ""}` }
+        aria-hidden = "true"
+      >
+        { hoverPreview &&
           <img
             className = "list-hover-preview-image"
             src       = { thumbnailUrl(hoverPreview.resource, config, hoverPreview.boxWidthPx) }
             alt       = ""
           />
-        </div>
-      }
+        }
+      </div>
       </div>
 
       <BulkUpdateTagsDialog
