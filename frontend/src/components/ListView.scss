@@ -40,6 +40,10 @@ $header-height: 44px;
     opacity: 1;
   }
 
+  &.no-slide {
+    transition: opacity 500ms ease;
+  }
+
   .list-hover-preview-image {
     max-width: 100%;
     max-height: 100%;
