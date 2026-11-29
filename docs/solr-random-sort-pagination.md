@@ -98,19 +98,18 @@ With `StableRandomSort` in place:
 - **Uploading new files** leaves the relative order of all previously existing documents intact.
 
 To prevent a newly uploaded file from landing on an earlier page and shifting `offset` pagination by 1 during an active
-scroll session, the `random-<token>` parameter encodes both the **16-bit random seed** and the **44-bit session start
-timestamp (in milliseconds)** into a single obfuscated 12-character lowercase Base32 token (e.g.,
-`s=random-bm562rdcn3rl`):
+scroll session, the `random-<token>` parameter packs both the **16-bit random seed** and the **44-bit session start
+timestamp (in milliseconds)** into a 12-character lowercase Base32 token (e.g., `s=random-dirih7hpwmbz`):
 
 1. **Client-Side Token Generation (`encodeRandomSortToken` in `frontend/src/api/Constants.tsx`):**
    - Whenever the user clicks **Random** (requesting a new seed), the frontend generates a random 16-bit `seed` and
      captures `Date.now()` (`timestampMillis`).
-   - It packs the 44-bit timestamp and 16-bit seed into two 30-bit integers, runs a 6-round Feistel permutation so that
-     any 1ms or 1-bit change avalanches across the entire token, and encodes the two 30-bit halves into 12 Base32
-     characters (`[a-z2-7]{12}`).
+   - It packs the 44-bit timestamp and 16-bit seed into two 30-bit integers and encodes each half as 6 Base32 characters
+     (`[a-z2-7]{12}`). This is a plain encoding, not an obfuscation: the timestamp is not displayed in readable form,
+     but anyone who knows the layout can recover it. The token is not a security boundary.
 2. **Backend Decoding & Timestamp Ceiling (`RandomSortToken` & `SearchRoutes`):**
-   - When `SearchRoutes` receives `sort=random-<token>`, `RandomSortToken.decode(token)` reverses the 6-round Feistel
-     permutation to recover `(seed, timestampMillis)`.
+   - When `SearchRoutes` receives `sort=random-<token>`, `RandomSortToken.decode(token)` decodes the two 30-bit halves
+     back to `(seed, timestampMillis)`.
    - `seed` is passed to `SortField.Random(seed)` (`StableRandomSort`).
    - `timestampMillis` is applied as an upper ceiling on `uploadDateRange.max` (`time_added_l:[* TO timestampMillis]`),
      combined via `math.min` with any explicit upload date filter `u`.

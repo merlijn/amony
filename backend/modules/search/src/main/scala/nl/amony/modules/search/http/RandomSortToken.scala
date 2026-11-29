@@ -1,30 +1,24 @@
 package nl.amony.modules.search.http
 
-/** Obfuscates a `(seed, timestampMillis)` pair into a 12-character lowercase Base32 token using a 6-round 60-bit
-  * Feistel network (split into two 30-bit halves).
+/** Encodes a `(seed, timestampMillis)` pair as a 12-character lowercase Base32 token.
   *
-  * Bit layout before permutation:
-  *   - `left0` (30 bits): top 30 bits of the 44-bit `timestampMillis`
-  *   - `right0` (30 bits): low 14 bits of `timestampMillis` shifted left by 16, ORed with the 16-bit `seed`
+  * The two 30-bit halves are encoded directly, without any permutation, so the token is an encoding rather than an
+  * obfuscation: the exact seed and timestamp are recoverable with [[decode]]. Keeping the two halves below 2^30 also
+  * keeps the layout within JavaScript's 32-bit bitwise operations.
+  *
+  * Bit layout:
+  *   - `left` (30 bits): top 30 bits of the 44-bit `timestampMillis`
+  *   - `right` (30 bits): low 14 bits of `timestampMillis` shifted left by 16, ORed with the 16-bit `seed`
   */
 private[search] object RandomSortToken:
 
   private val Alphabet = "abcdefghijklmnopqrstuvwxyz234567"
   private val Mask30   = 0x3fffffff
-  private val Rounds   = 6
 
   def encode(seed: Int, timestampMillis: Long): String =
-    val tsClamped = timestampMillis & 0xfffffffffffL
-    val left0     = ((tsClamped >>> 14) & Mask30.toLong).toInt
-    val tsLow     = (tsClamped & 0x3fffL).toInt
-    val right0    = ((tsLow << 16) | (seed & 0xffff)) & Mask30
-
-    var left  = left0
-    var right = right0
-    for r <- 0 until Rounds do
-      val nextRight = (left ^ roundFunction(right, r)) & Mask30
-      left  = right
-      right = nextRight
+    val timestamp = timestampMillis & 0xfffffffffffL
+    val left      = ((timestamp >>> 14) & Mask30).toInt
+    val right     = (((timestamp & 0x3fff).toInt << 16) | (seed & 0xffff)) & Mask30
 
     encode30(left) + encode30(right)
 
@@ -32,26 +26,12 @@ private[search] object RandomSortToken:
     if token.length != 12 then None
     else
       for
-        encLeft  <- decode30(token.substring(0, 6))
-        encRight <- decode30(token.substring(6, 12))
+        left  <- decode30(token.substring(0, 6))
+        right <- decode30(token.substring(6, 12))
       yield
-        var left  = encLeft
-        var right = encRight
-        for r <- (0 until Rounds).reverse do
-          val prevLeft = (right ^ roundFunction(left, r)) & Mask30
-          right = left
-          left  = prevLeft
-
         val seed            = right & 0xffff
-        val tsLow           = (right >>> 16) & 0x3fff
-        val timestampMillis = (left.toLong << 14) | tsLow.toLong
+        val timestampMillis = (left.toLong << 14) | (right >>> 16).toLong
         (seed, timestampMillis)
-
-  private def roundFunction(value: Int, round: Int): Int =
-    var h = value ^ (round * 0x9e3779b9) ^ 0x85ebca6b
-    h = (h ^ (h >>> 16)) * 0x7feb352d
-    h = (h ^ (h >>> 15)) * 0x846ca68b
-    (h ^ (h >>> 16)) & Mask30
 
   private def encode30(value: Int): String =
     val chars = new Array[Char](6)

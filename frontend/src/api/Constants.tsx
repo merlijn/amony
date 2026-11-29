@@ -17,13 +17,6 @@ const sortingOptions: Array<{value: RegularSort, label: string}> = [
 const randomTokenAlphabet = "abcdefghijklmnopqrstuvwxyz234567";
 const mask30 = 0x3fffffff;
 
-const feistelRound = (value: number, round: number): number => {
-  let h = (value ^ Math.imul(round, 0x9e3779b9) ^ 0x85ebca6b) | 0;
-  h = Math.imul(h ^ (h >>> 16), 0x7feb352d);
-  h = Math.imul(h ^ (h >>> 15), 0x846ca68b);
-  return (h ^ (h >>> 16)) & mask30;
-};
-
 const encodeBase32Of30Bits = (value: number): string => {
   let out = "";
   for (let i = 0; i < 6; i++) {
@@ -34,15 +27,9 @@ const encodeBase32Of30Bits = (value: number): string => {
 };
 
 export const encodeRandomSortToken = (seed: number, timestampMillis: number = Date.now()): string => {
-  let left = Math.floor(timestampMillis / 16384) & mask30;
+  const left = Math.floor(timestampMillis / 16384) & mask30;
   const tsLow = timestampMillis % 16384;
-  let right = ((tsLow << 16) | (seed & 0xffff)) & mask30;
-
-  for (let r = 0; r < 6; r++) {
-    const nextRight = (left ^ feistelRound(right, r)) & mask30;
-    left = right;
-    right = nextRight;
-  }
+  const right = ((tsLow << 16) | (seed & 0xffff)) & mask30;
 
   return encodeBase32Of30Bits(left) + encodeBase32Of30Bits(right);
 }
