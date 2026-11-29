@@ -14,12 +14,20 @@
     z-index: inherit;
     position: relative;
     display: flex;
-    justify-content: center;
+    align-items: center;
+    justify-content: flex-start;
     width: 100%;
+    // Reserve room on the right for the absolutely positioned profile button.
+    padding: 0 42px 0 var(--space-2);
   
     background-color: var(--bg-secondary);
     height: 47px;
-  
+
+    .nav-sidebar-toggle {
+      flex: none;
+      margin-right: var(--space-2);
+    }
+
     @media only screen and (min-width: map.get(constants.$container-max-widths, md)) {
       background-color: var(--bg-secondary);
     }
@@ -42,11 +50,8 @@
 
     flex-grow: 1;
     max-width: 732px;
+    margin: 0 auto;
     padding: var(--space-3) var(--space-2) !important;
-
-    @media only screen and (max-width: map.get(constants.$container-max-widths, md)) {
-      margin-left: 45px;
-    }
 
     .nav-menu-button {
 

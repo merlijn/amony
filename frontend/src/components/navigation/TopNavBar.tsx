@@ -18,6 +18,7 @@ import FileUpload from "../dialogs/FileUpload";
 import {BiLogInCircle} from "react-icons/bi";
 import {FiUpload} from "react-icons/fi";
 import FilterDropDown from "./FilterDropdown";
+import {SidebarToggle} from "./AppShell";
 import LoginDialog from "../dialogs/LoginDialog";
 import { getIdentityProviders } from "../../api/generated";
 import { IdentityProviderDto } from "../../api/generated/model";
@@ -117,6 +118,7 @@ function TopNavBar(props: NavBarProps) {
     </Dialog.Root>
     <div className = "nav-bar-container">
       <div className = "top-nav-bar">
+          <SidebarToggle className="nav-sidebar-toggle" />
           <div key = "nav-bar-center" className = "nav-bar-center">
             <AiOutlineSetting className = "nav-menu-button" onClick = { props.onClickMenu } />
             { session.isLoggedIn() && <FiUpload className = "nav-menu-button" onClick = { () => setShowUpload(true) } /> }

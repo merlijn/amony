@@ -1,0 +1,106 @@
+@use 'src/App.scss' as *;
+
+.app-shell {
+  display: flex;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background-color: var(--bg-primary);
+}
+
+// The sidebar is a flex item rather than an overlay, so opening it pushes the
+// page content to the right instead of covering it.
+.app-sidebar {
+  flex: none;
+  width: 0;
+  overflow: hidden;
+  background-color: var(--bg-secondary);
+  transition: width 200ms ease;
+
+  &.open {
+    width: 220px;
+    box-shadow: inset -1px 0 0 var(--border-secondary);
+  }
+
+  .app-sidebar-nav {
+    display: flex;
+    flex-direction: column;
+    width: 220px;
+    padding: var(--space-2);
+    gap: var(--space-1);
+  }
+
+  .app-sidebar-entry {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    border-radius: 3px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-weight: 500;
+    white-space: nowrap;
+
+    svg {
+      width: 22px;
+      height: 22px;
+      flex: none;
+    }
+
+    &:hover {
+      background-color: var(--bg-hover);
+      color: var(--text-primary);
+    }
+
+    &.active,
+    &.active:hover {
+      background-color: var(--bg-active);
+      color: var(--text-primary);
+    }
+  }
+}
+
+.app-shell-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.sidebar-toggle {
+  @extend .hover-pointer;
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: var(--space-1);
+  border: none;
+  border-radius: 3px;
+  background: none;
+  color: var(--text-secondary);
+  user-select: none;
+
+  &:hover {
+    background-color: var(--bg-hover);
+  }
+
+  svg {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+.app-page-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 47px;
+  padding: 0 var(--space-2);
+  background-color: var(--bg-secondary);
+  user-select: none;
+}

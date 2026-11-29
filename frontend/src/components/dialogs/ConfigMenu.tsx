@@ -1,13 +1,11 @@
-import {Constants, SessionContext} from "../../api/Constants";
+import {Constants} from "../../api/Constants";
 import DialogWindow from "../common/DialogWindow";
 import InfoTable, {InfoRow} from "../common/InfoTable";
 import './ConfigMenu.scss';
-import {useContext} from "react";
 import {GridAspectRatio, GridOrientation, GridPrefs, ListViewDefaultAction, ThemeSetting, usePrefs} from "../../api/Prefs";
 import {useTheme} from "../../ThemeContext";
 import * as Tabs from "@radix-ui/react-tabs";
 import ChoiceOption from "../common/ChoiceOption";
-import BucketsConfig from "./BucketsConfig";
 
 const ConfigMenu = () => {
 
@@ -41,8 +39,6 @@ const ConfigMenu = () => {
 
   const updateGrid = (values: Partial<GridPrefs>) => updatePrefs({grid: {...prefs.grid, ...values}})
 
-  const session = useContext(SessionContext)
-
   return(
       <DialogWindow>
         <Tabs.Root defaultValue="general">
@@ -50,7 +46,6 @@ const ConfigMenu = () => {
             <Tabs.Trigger className="tab-trigger" value="general">General</Tabs.Trigger>
             <Tabs.Trigger className="tab-trigger" value="gridview">GridView</Tabs.Trigger>
             <Tabs.Trigger className="tab-trigger" value="listview">ListView</Tabs.Trigger>
-            {session.isAdmin() && <Tabs.Trigger className="tab-trigger" value="buckets">Buckets</Tabs.Trigger>}
           </Tabs.List>
 
           <Tabs.Content className="tab-content" value="general">
@@ -178,12 +173,6 @@ const ConfigMenu = () => {
               </InfoRow>
             </InfoTable>
           </Tabs.Content>
-
-          {session.isAdmin() && (
-            <Tabs.Content className="tab-content" value="buckets">
-              <BucketsConfig />
-            </Tabs.Content>
-          )}
         </Tabs.Root>
       </DialogWindow>
   )

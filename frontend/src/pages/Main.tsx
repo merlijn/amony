@@ -24,7 +24,7 @@ const Main = () => {
     const [showNavigation, setShowNavigation] = useState(true)
     const [view, setView] = useState<MediaView>('grid')
     const [showSettings,   setShowSettings]   = useState(false)
-    const [prefs, updatePrefs] = usePrefs()
+    const [prefs] = usePrefs()
 
     const getSelection = (): ResourceSelection => {
       const urlParams = new URLSearchParams(location.search)
@@ -78,10 +78,6 @@ const Main = () => {
     }
   
     useListener('keydown', keyDownHandler)
-  
-    const setShowSidebar = (value: boolean) => {
-      updatePrefs({showSidebar: !prefs.showSidebar})
-    }
 
     return (
         <>
