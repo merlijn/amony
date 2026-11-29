@@ -1,6 +1,7 @@
 @use 'src/App.scss' as *;
 
 $row-height: 36px;
+$header-height: 44px;
 
 .list-view {
   position: relative;
@@ -21,7 +22,7 @@ $row-height: 36px;
   pointer-events: none;
 
   &.at-top {
-    top: 0;
+    top: $header-height;
     align-items: flex-start;
   }
 
@@ -101,7 +102,7 @@ $row-height: 36px;
       padding: 0;
       font-size: 15px;
       font-weight: 500;
-      height: 44px;
+      height: $header-height;
       border-bottom: 1px solid var(--border-secondary);
       background-color: var(--bg-primary);
 

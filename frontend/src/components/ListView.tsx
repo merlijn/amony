@@ -76,14 +76,22 @@ const ListView = (props: ListProps) => {
 
   const [hoverPreview, setHoverPreview] = useState<HoverPreview | undefined>(undefined)
   const listRef = useRef<HTMLDivElement>(null)
+  const listViewRef = useRef<HTMLDivElement>(null)
+  const headerRef = useRef<HTMLTableSectionElement>(null)
 
   const navigate = useNavigate();
   const session = useContext(SessionContext)
   const config = useAppConfig()
   const [prefs] = usePrefs()
   const defaultAction = prefs.listView.defaultAction
+  const showHoverPreview = prefs.listView.showHoverPreview
 
-  // A scroll changes which half a row is in, so the placement would be stale.
+  useEffect(() => {
+    if (!showHoverPreview)
+      setHoverPreview(undefined)
+  }, [showHoverPreview])
+
+  // Scrolling moves the rows relative to the preview, so its placement would go stale.
   useEffect(() => {
     const scroller = listRef.current
     if (!scroller)
@@ -94,12 +102,33 @@ const ListView = (props: ListProps) => {
     return () => scroller.removeEventListener("scroll", hidePreview)
   }, [])
 
+  const rowIntersectsPreview = (row: DOMRect, atBottom: boolean) => {
+    const view = listViewRef.current
+    if (!view)
+      return false
+
+    const viewRect = view.getBoundingClientRect()
+    const width    = viewRect.width * previewFraction
+    const height   = viewRect.height * previewFraction
+    const header   = headerRef.current?.getBoundingClientRect().height ?? 0
+    const left     = viewRect.right - width
+    const top      = atBottom ? viewRect.bottom - height : viewRect.top + header
+
+    return row.left < viewRect.right &&
+      row.right > left &&
+      row.top < top + height &&
+      row.bottom > top
+  }
+
   const showPreview = (resource: ResourceDto, row: HTMLTableRowElement) => {
+    if (!showHoverPreview)
+      return
+
     const scroller = listRef.current
     if (!scroller)
       return
 
-    const { top, width, height } = scroller.getBoundingClientRect()
+    const { width, height } = scroller.getBoundingClientRect()
     const boxWidthPx = width * previewFraction
 
     if (boxWidthPx < minPreviewSizePx || height * previewFraction < minPreviewSizePx) {
@@ -107,11 +136,16 @@ const ListView = (props: ListProps) => {
       return
     }
 
-    const rowRect   = row.getBoundingClientRect()
-    const rowCenter = rowRect.top + rowRect.height / 2
+    const rowRect = row.getBoundingClientRect()
 
-    // Rows in the top half get the preview at the bottom, so it never covers the row being hovered.
-    setHoverPreview({ resource, boxWidthPx, atBottom: rowCenter < top + height / 2 })
+    setHoverPreview(previous => {
+      // Start at the bottom and flip whenever the hovered row would be covered.
+      const atBottom = previous
+        ? rowIntersectsPreview(rowRect, previous.atBottom) ? !previous.atBottom : previous.atBottom
+        : !rowIntersectsPreview(rowRect, false)
+
+      return { resource, boxWidthPx, atBottom }
+    })
   }
 
   const handleDefaultAction = (resource: ResourceDto) => {
@@ -281,7 +315,7 @@ const ListView = (props: ListProps) => {
 
   return (
     <>
-      <div className="list-view" onMouseLeave={() => setHoverPreview(undefined)}>
+      <div className="list-view" ref={listViewRef} onMouseLeave={() => setHoverPreview(undefined)}>
       <InfiniteScroll
         className="list-container"
         ref={listRef}
@@ -292,7 +326,7 @@ const ListView = (props: ListProps) => {
       >
       <table className="list-table">
       { colGroup }
-      <thead onMouseEnter={() => setHoverPreview(undefined)}>
+      <thead ref={headerRef} onMouseEnter={() => setHoverPreview(undefined)}>
         {selectedItems.length > 0 ? actionBar : headers}
       </thead>
       <tbody>
@@ -349,7 +383,7 @@ const ListView = (props: ListProps) => {
         </table>
       </InfiniteScroll>
 
-      { hoverPreview &&
+      { hoverPreview && showHoverPreview &&
         <div className = { `list-hover-preview ${hoverPreview.atBottom ? "at-bottom" : "at-top"}` } aria-hidden="true">
           <img
             className = "list-hover-preview-image"

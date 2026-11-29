@@ -25,6 +25,7 @@ export type GridPrefs = {
 
 export type ListViewPrefs = {
   defaultAction: ListViewDefaultAction
+  showHoverPreview: boolean
 }
 
 export type Prefs = {
@@ -50,7 +51,8 @@ const GridPrefsSchema = v.object({
 })
 
 const ListViewPrefsSchema = v.object({
-  defaultAction: v.fallback(v.picklist(listViewDefaultActions), defaults.listView.defaultAction),
+  defaultAction:    v.fallback(v.picklist(listViewDefaultActions), defaults.listView.defaultAction),
+  showHoverPreview: v.fallback(v.boolean(), defaults.listView.showHoverPreview),
 })
 
 const PrefsSchema = v.object({

@@ -168,6 +168,14 @@ const ConfigMenu = () => {
                   <option value="show-info" label="Show info" />
                 </select>
               </InfoRow>
+
+              <InfoRow label="Show preview on hover">
+                <ChoiceOption
+                  type="checkbox"
+                  checked={listViewPrefs.showHoverPreview}
+                  onChange={() => updatePrefs({listView: {...prefs.listView, showHoverPreview: !listViewPrefs.showHoverPreview}})}
+                />
+              </InfoRow>
             </InfoTable>
           </Tabs.Content>
 
