@@ -7,6 +7,7 @@ export type InfiniteScrollProps = {
   className?: string
   fetchContent?: () => any
   fetchMargin?: number
+  onScroll?: (e: React.UIEvent<HTMLDivElement>) => void
   children: ReactNode
 }
 
@@ -14,7 +15,9 @@ const InfiniteScroll = React.forwardRef<HTMLDivElement,InfiniteScrollProps>((pro
 
   const fetchMargin = props.fetchMargin !== undefined ? props.fetchMargin : defaultFetchMargin;
 
-  const onScroll = (e: React.UIEvent<HTMLDivElement, UIEvent>) => {
+  const handleScroll = (e: React.UIEvent<HTMLDivElement, UIEvent>) => {
+
+    props.onScroll?.(e)
 
     const { scrollTop, clientHeight, scrollHeight } = e.currentTarget
     const withinFetchMargin = scrollHeight - (scrollTop + clientHeight) <= fetchMargin
@@ -24,7 +27,7 @@ const InfiniteScroll = React.forwardRef<HTMLDivElement,InfiniteScrollProps>((pro
   }
 
   return (
-    <div style={ props.style } className={props.className} ref = {ref} onScroll = { onScroll }>
+    <div style={ props.style } className={props.className} ref = {ref} onScroll = { handleScroll }>
       { props.children }
     </div>
   );

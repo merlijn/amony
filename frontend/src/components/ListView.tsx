@@ -81,6 +81,10 @@ const ListView = (props: ListProps) => {
   const listViewRef = useRef<HTMLDivElement>(null)
   const headerRef = useRef<HTMLTableSectionElement>(null)
   const hoveredRowRef = useRef<{ resource: ResourceDto, row: HTMLTableRowElement } | undefined>(undefined)
+  const pointerRef = useRef<{ x: number, y: number } | undefined>(undefined)
+  const scrollEndRef = useRef<number | undefined>(undefined)
+  const scrollingRef = useRef(false)
+  const lastScrollTopRef = useRef(0)
 
   const navigate = useNavigate();
   const session = useContext(SessionContext)
@@ -89,23 +93,20 @@ const ListView = (props: ListProps) => {
   const defaultAction = prefs.listView.defaultAction
   const showHoverPreview = prefs.listView.showHoverPreview
 
+  const previewStateRef = useRef({ showHoverPreview, previewVisible })
+  previewStateRef.current = { showHoverPreview, previewVisible }
+
+  const resultsRef = useRef(searchResult.results)
+  resultsRef.current = searchResult.results
+
   useEffect(() => {
     if (!showHoverPreview)
       setPreviewVisible(false)
   }, [showHoverPreview])
 
-  // Scrolling moves the rows relative to the preview, so its placement would go stale.
-  useEffect(() => {
-    const scroller = listRef.current
-    if (!scroller)
-      return
-
-    const hidePreview = () => {
-      hoveredRowRef.current = undefined
-      setPreviewVisible(false)
-    }
-    scroller.addEventListener("scroll", hidePreview)
-    return () => scroller.removeEventListener("scroll", hidePreview)
+  useEffect(() => () => {
+    if (scrollEndRef.current !== undefined)
+      window.clearTimeout(scrollEndRef.current)
   }, [])
 
   const rowIntersectsPreview = (row: DOMRect, atBottom: boolean) => {
@@ -152,9 +153,45 @@ const ListView = (props: ListProps) => {
     setPreviewVisible(true)
   }
 
+  // Keep the preview while scrolling, then update it to the row under the pointer.
+  const handleListScroll = () => {
+    scrollingRef.current = true
+    lastScrollTopRef.current = listRef.current?.scrollTop ?? lastScrollTopRef.current
+
+    if (scrollEndRef.current !== undefined)
+      window.clearTimeout(scrollEndRef.current)
+
+    scrollEndRef.current = window.setTimeout(() => {
+      scrollEndRef.current = undefined
+      scrollingRef.current = false
+
+      const { showHoverPreview, previewVisible } = previewStateRef.current
+      const pointer = pointerRef.current
+      if (!showHoverPreview || !previewVisible || !pointer)
+        return
+
+      const row = document.elementFromPoint(pointer.x, pointer.y)?.closest<HTMLTableRowElement>("tbody tr")
+      const resource = row ? resultsRef.current[row.sectionRowIndex] : undefined
+      if (!row || !resource)
+        return
+
+      hoveredRowRef.current = { resource, row }
+      placePreview(resource, row)
+    }, 150)
+  }
+
   const showPreview = (resource: ResourceDto, row: HTMLTableRowElement) => {
     hoveredRowRef.current = { resource, row }
-    if (showHoverPreview)
+
+    // A scroll can move a new row under the pointer before its scroll event is
+    // dispatched, so also detect it by the position change itself.
+    const scroller = listRef.current
+    if (scroller && scroller.scrollTop !== lastScrollTopRef.current) {
+      handleListScroll()
+      return
+    }
+
+    if (showHoverPreview && !scrollingRef.current)
       placePreview(resource, row)
   }
 
@@ -347,12 +384,14 @@ const ListView = (props: ListProps) => {
   return (
     <>
       <div
-        className   = "list-view"
-        ref         = { listViewRef }
-        onMouseLeave = { () => { hoveredRowRef.current = undefined; setPreviewVisible(false) } }>
+        className    = "list-view"
+        ref          = { listViewRef }
+        onMouseMove  = { (e) => { pointerRef.current = { x: e.clientX, y: e.clientY } } }
+        onMouseLeave = { () => { pointerRef.current = undefined; hoveredRowRef.current = undefined; setPreviewVisible(false) } }>
       <InfiniteScroll
         className="list-container"
         ref={listRef}
+        onScroll={handleListScroll}
         fetchContent={() => {
           if (!isFetching && fetchMore) setIsFetching(true);
             fetchData(searchResult.results)
