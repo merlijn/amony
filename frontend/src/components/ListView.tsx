@@ -241,7 +241,6 @@ const ListView = (props: ListProps) => {
           if (!isFetching && fetchMore) setIsFetching(true);
             fetchData(searchResult.results)
         }}
-        scrollType='page'
       >
       <table className="list-table">
       { colGroup }

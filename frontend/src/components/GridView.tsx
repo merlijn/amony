@@ -12,7 +12,6 @@ import {useEventListener} from "./common/EventBus";
 export type GalleryProps = {
   selection: ResourceSelection
   className?: string,
-  style?: CSSProperties,
   componentType: 'page' | 'element'
   /** Target width (px) of a single cell; the column count is derived from the available width. */
   cellWidth: number,
@@ -151,19 +150,15 @@ const GridView = (props: GalleryProps) => {
     )), [searchResult.results, columns, cellWidthPx, props.previewOptionsFn, props.onClick]
   )
 
-  let style = { "--grid-spacing" : `${gridSpacing}px` } as CSSProperties
-
-  if (props.showTagbar)
-    style = {...style, marginTop: 46 }
+  const style = { "--grid-spacing" : `${gridSpacing}px` } as CSSProperties
 
   return(
-    <div className = { props.className } style = { props.style }>
+    <div className = { props.className }>
       { props.showTagbar && <TagBar tags = { searchResult.tags } total = { searchResult.total } /> }
       <InfiniteScroll
         style        = { style }
         className    = "grid-container"
         fetchContent = { () => { if (!isFetching && !isEndReached) setIsFetching(true) } }
-        scrollType   = { props.componentType }
         ref          = { ref }
         >
         { previews }

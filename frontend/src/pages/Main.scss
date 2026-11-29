@@ -1,23 +1,23 @@
 @use 'src/App.scss' as *;
-@use 'sass:map';
 
 .main-page {
   width: 100%;
-  min-height: 100vh;
-  height: 100%;
+  height: 100vh;
+  height: 100dvh;
   display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background-color: var(--bg-primary);
 }
 
+// Fills the space below the navigation and owns the vertical scrolling, so the
+// header can stay in normal flow and the content needs no fixed offset.
 .main-content-container {
-  width: 100%;
   position: relative;
-  //margin-top: 37px;
-  margin-bottom: var(--space-1);
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
   border: none;
-
-  //@media only screen and (min-width: map.get($container-max-widths, md)) {
-  //  margin-top: 45px;
-  //}
-
 }

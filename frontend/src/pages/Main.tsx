@@ -79,12 +79,6 @@ const Main = () => {
   
     useListener('keydown', keyDownHandler)
   
-    const galleryStyle = {
-      display: 'relative',
-      paddingTop: showNavigation ? 47 : 0,
-      marginLeft: 0
-    }
-
     const setShowSidebar = (value: boolean) => {
       updatePrefs({showSidebar: !prefs.showSidebar})
     }
@@ -114,7 +108,6 @@ const Main = () => {
             {
               (view === 'grid') &&
                 <GridView
-                  style     = { galleryStyle }
                   className = "main-content-container"
                   key       = "gallery"
                   selection = { selection }
@@ -140,7 +133,7 @@ const Main = () => {
 
             {
               (view === 'list') &&
-                <div style = { galleryStyle } key="main-content" className="main-content-container">
+                <div key="main-content" className="main-content-container">
                   <ListView 
                     key       = "list"
                     onClick   = { (v: ResourceDto) => setShowResource(v) }

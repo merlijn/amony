@@ -5,6 +5,10 @@ $row-height: 36px;
 // https://stackoverflow.com/questions/24840074/how-to-stick-table-headerthead-on-top-while-scrolling-down-the-table-rows-with
 .list-container {
 
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+
   .list-table {
     width: 100%;
     //height: auto;
@@ -16,7 +20,7 @@ $row-height: 36px;
 
     thead {
       position: sticky;
-      top: 47px;
+      top: 0;
       background: var(--bg-primary);
       z-index: 10;
     }

@@ -1,6 +1,10 @@
 .grid-container {
 
   width: 100%;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  align-content: flex-start;
   padding: var(--grid-spacing);
   display: flex;
   flex-wrap: wrap;
