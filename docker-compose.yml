@@ -22,6 +22,47 @@ services:
       # A named volume, not a host bind mount: PostgreSQL cannot reliably use macOS/VirtioFS bind mounts for its data dir.
       - postgres-data:/var/lib/postgresql/data
 
+  solr-init:
+    # Reuses the app image because it contains the packaged solr.tar.gz with the core config.
+    image: ghcr.io/merlijn/amony-app:${AMONY_IMAGE_TAG:-dev}
+    container_name: amony-solr-init
+    user: "0"
+    volumes:
+      - solr-data:/var/solr
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        if [ ! -f /var/solr/data/solr.xml ]; then
+          echo "Extracting Solr config into empty volume"
+          mkdir -p /var/solr/data
+          tar -xzf /app/resources/solr.tar.gz -C /var/solr/data
+          chown 8983:8983 /var/solr
+          chown -R 8983:8983 /var/solr/data
+        fi
+    restart: "no"
+
+  solr:
+    image: solr:10.1.0@sha256:3b75fc84c3222052b16b8b08dcacaefc581d50d7d9b930b3107ead1952ae4cef
+    container_name: amony-solr
+    depends_on:
+      solr-init:
+        condition: service_completed_successfully
+    command: ["solr-fg", "--user-managed"]
+    environment:
+      SOLR_HEAP: ${SOLR_HEAP:-512m}
+    ports:
+      - "127.0.0.1:8983:8983"
+    volumes:
+      - solr-data:/var/solr
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8983/solr/resources/admin/ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
+    restart: unless-stopped
+
   otel-collector:
     image: otel/opentelemetry-collector:0.166.0@sha256:5dfb40297a8da893e4e9b6b98d3ddbdd9082f73611170d6381e355e08b235334
     command: ["--config=/etc/otel-collector-config.yaml"]
@@ -91,10 +132,12 @@ services:
     entrypoint: ["/scripts/backup-entrypoint.sh"]
 
   amony:
-    image: ghcr.io/merlijn/amony-app:dev
+    image: ghcr.io/merlijn/amony-app:${AMONY_IMAGE_TAG:-dev}
     container_name: amony-app
     depends_on:
       postgres:
+        condition: service_healthy
+      solr:
         condition: service_healthy
       postgres-restore:
         condition: service_completed_successfully
@@ -106,6 +149,8 @@ services:
       - .env
     environment:
       DATABASE_HOST: "postgres"
+      # The compose stack runs Solr in its own container. Unset this and mount /app/data/solr to use embedded Solr.
+      AMONY_SOLR_URL: ${AMONY_SOLR_URL:-http://solr:8983/solr}
       # OAuth provider endpoints. The authorize URL is browser-facing; token/userinfo are internal
       # to the compose network. The HTTPS overlay overrides the authorize URLs.
       AMONY_IDP_AUTHORIZE_URL: ${AMONY_IDP_AUTHORIZE_URL:-http://localhost:5556/dex/auth}
@@ -117,7 +162,6 @@ services:
       AMONY_IDP_CLIENT_SECRET: ${AMONY_IDP_CLIENT_SECRET:-${DEX_CLIENT_SECRET:-amony-dex-secret}}
     volumes:
       - ${AMONY_HOST_MEDIA_PATH}:/media
-      - ${AMONY_DATA:-./data}/solr:/app/data/solr
     restart: "no"
 
   web:
@@ -150,3 +194,4 @@ services:
 
 volumes:
   postgres-data:
+  solr-data:

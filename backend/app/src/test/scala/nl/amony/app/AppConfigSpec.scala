@@ -32,6 +32,14 @@ class AppConfigSpec extends AnyWordSpecLike with Logging {
       assert(appConfig.mediaProcessing.hardwareDecode.enabled == false)
       assert(appConfig.mediaProcessing.hardwareDecode.mode == HardwareDecodeMode.Vaapi)
       assert(appConfig.mediaProcessing.hardwareDecode.vaapiDevice == "/dev/dri/renderD128")
+      // Embedded Solr is the default; an external URL switches the search module to HTTP.
+      assert(appConfig.search.solr.externalUrl.isEmpty)
+    }
+
+    "read an external Solr URL override" in {
+      val config    = ConfigFactory.parseString("""amony.search.solr.external-url = "http://solr:8983/solr"""").withFallback(ConfigFactory.load())
+      val appConfig = ConfigSource.fromConfig(config).at("amony").loadOrThrow[AppConfig]
+      assert(appConfig.search.solr.externalUrl.contains("http://solr:8983/solr"))
     }
   }
 }

@@ -286,6 +286,11 @@ val searchDependencies = Seq(
   "org.apache.commons"           % "commons-compress"          % "1.28.0"
 )
 
+val searchTestDependencies = Seq(
+  "org.scalatest" %% "scalatest"               % "3.2.20" % Test,
+  "org.mockito"   %% "mockito-scala-scalatest" % "2.2.3"  % Test
+)
+
 val appDependencies = Seq(
   "org.typelevel"                 %% "cats-effect"                               % "3.7.1",
   "org.typelevel"                 %% "cats-mtl"                                  % "1.7.0",
@@ -407,7 +412,7 @@ lazy val search = project
   .settings(commonSettings)
   .settings(
     name := "search",
-    libraryDependencies ++= searchDependencies
+    libraryDependencies ++= searchDependencies ++ searchTestDependencies
   )
 
 lazy val app = project

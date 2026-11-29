@@ -134,7 +134,7 @@ jobs:
           git fetch --no-tags origin "$DEPLOY_SHA"
           git checkout --detach "$DEPLOY_SHA"
 
-          docker compose $COMPOSE_FILES --profile zitadel pull amony web nginx zitadel
+          docker compose $COMPOSE_FILES --profile zitadel pull amony web nginx zitadel solr
           # --build refreshes the locally built certbot image from the checkout.
           docker compose $COMPOSE_FILES --profile zitadel up -d --build
           # Bind-mounted nginx config is not part of the container spec, so recreate the proxy to
