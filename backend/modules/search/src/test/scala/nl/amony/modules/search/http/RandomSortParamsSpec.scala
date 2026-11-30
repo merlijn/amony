@@ -9,19 +9,21 @@ class RandomSortParamsSpec extends AnyWordSpecLike with Matchers {
 
     "parsing a seed" should {
 
-      "accept seeds within the 16-bit range" in {
-        RandomSortParams.seed(Some("random-0")) shouldBe Right(Some(0))
-        RandomSortParams.seed(Some("random-00123")) shouldBe Right(Some(123))
-        RandomSortParams.seed(Some("random-12345")) shouldBe Right(Some(12345))
-        RandomSortParams.seed(Some("random-65535")) shouldBe Right(Some(65535))
+      "accept four lowercase hex digits" in {
+        RandomSortParams.seed(Some("random-0000")) shouldBe Right(Some(0))
+        RandomSortParams.seed(Some("random-007b")) shouldBe Right(Some(123))
+        RandomSortParams.seed(Some("random-3039")) shouldBe Right(Some(12345))
+        RandomSortParams.seed(Some("random-ffff")) shouldBe Right(Some(65535))
       }
 
       "reject malformed random sorts" in {
         RandomSortParams.seed(Some("random-")).isLeft shouldBe true
         RandomSortParams.seed(Some("random")).isLeft shouldBe true
-        RandomSortParams.seed(Some("random-abc")).isLeft shouldBe true
-        RandomSortParams.seed(Some("random-65536")).isLeft shouldBe true
-        RandomSortParams.seed(Some("random-123456")).isLeft shouldBe true
+        RandomSortParams.seed(Some("random-xyz")).isLeft shouldBe true
+        RandomSortParams.seed(Some("random-123")).isLeft shouldBe true
+        RandomSortParams.seed(Some("random-12345")).isLeft shouldBe true
+        RandomSortParams.seed(Some("random-123g")).isLeft shouldBe true
+        RandomSortParams.seed(Some("random-ABCD")).isLeft shouldBe true
       }
 
       "ignore other sorts" in {

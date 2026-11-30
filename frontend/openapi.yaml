@@ -1665,7 +1665,7 @@ paths:
         example: 1771751993045-
       - name: sort
         in: query
-        description: Sort field and direction (e.g., title-asc, random-12345)
+        description: Sort field and direction (e.g., title-asc, random-3f2a)
         required: false
         schema:
           type: string

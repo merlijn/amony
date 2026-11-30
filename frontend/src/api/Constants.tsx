@@ -18,7 +18,7 @@ const sortingOptions: Array<{value: RegularSort, label: string}> = [
 const defaultSortParam = "date_added;desc"
 
 export const generateRandomSort = (): RandomSort => {
-  const seed = Math.floor(Math.random() * 65536).toString()
+  const seed = Math.floor(Math.random() * 65536).toString(16).padStart(4, "0")
   beginRandomSession(seed)
   return { field: "random", seed }
 }
@@ -27,7 +27,7 @@ export const parseSortParam = (param: string): Sort => {
 
   if (param.startsWith("random-")) {
     const seed = param.substring(7)
-    if (/^\d{1,5}$/.test(seed) && parseInt(seed, 10) <= 65535)
+    if (/^[0-9a-f]{4}$/.test(seed))
       return { field: "random", seed }
   }
 

@@ -42,7 +42,7 @@ private[search] object SearchRoutes extends RoutesModule:
   val n           = query[Option[Int]]("n").description("The number of results to return").example(Some(10))
   val d           = query[Option[String]]("d").description("The duration range in minutes").example(Some("10-30"))
   val u           = query[Option[String]]("u").description("The upload date range (milliseconds since UTC)").example(Some("1771751993045-"))
-  val sort        = query[Option[String]]("sort").description("Sort field and direction (e.g., title-asc, random-12345)").example(Some("title-asc"))
+  val sort        = query[Option[String]]("sort").description("Sort field and direction (e.g., title-asc, random-3f2a)").example(Some("title-asc"))
   val asOf        = query[Option[Long]]("as_of")
     .description("Only include media uploaded before this time (milliseconds since UTC), capped to now. Used with random sorts.")
     .example(Some(1771751993045L))

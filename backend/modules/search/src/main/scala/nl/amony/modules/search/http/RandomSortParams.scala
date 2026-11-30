@@ -2,19 +2,15 @@ package nl.amony.modules.search.http
 
 import nl.amony.platform.tapir.error.BadRequestError
 
-/** Parsing rules for the transparent random-sort URL parameters: `sort=random-<seed>` and `as_of=<millis>`. */
+/** Parsing rules for the transparent random-sort URL parameters: `sort=random-<hex seed>` and `as_of=<millis>`. */
 private[search] object RandomSortParams:
 
-  val MaxSeed = 65535
-
-  private val RandomPattern = raw"random-(\d{1,5})".r
+  private val RandomPattern = raw"random-([0-9a-f]{4})".r
 
   /** The random seed, or `Left` when the sort looks random but is malformed. `Right(None)` means it is not a random sort. */
   def seed(sort: Option[String]): Either[BadRequestError, Option[Int]] =
     sort match
-      case Some(RandomPattern(seed))          =>
-        val value = seed.toInt
-        if value <= MaxSeed then Right(Some(value)) else invalid(sort.getOrElse(""))
+      case Some(RandomPattern(seed))          => Right(Some(Integer.parseInt(seed, 16)))
       case Some(value) if isRandomSort(value) => invalid(value)
       case _                                  => Right(None)
 
@@ -29,6 +25,6 @@ private[search] object RandomSortParams:
     Left(
       BadRequestError(
         "invalid_sort",
-        s"'$value' is not a valid random sort; expected 'random-<seed>' with 0 <= seed <= $MaxSeed"
+        s"'$value' is not a valid random sort; expected 'random-' followed by 4 lowercase hex digits"
       )
     )

@@ -2,8 +2,8 @@
 
 ## The Problem
 
-Amony supports random sorting with a seed (e.g., `sort=random-12345`) so a user can scroll through a randomized feed
-page by page (`offset = 0, 20, 40, ...`).
+Amony supports random sorting with a seed (e.g., `sort=random-3f2a`, four lowercase hex digits) so a user can scroll
+through a randomized feed page by page (`offset = 0, 20, 40, ...`).
 
 Originally, this used Apache Solr's built-in `solr.RandomSortField` (`random_<seed>`). However, `RandomSortField` has a
 fatal flaw for pagination in a multi-user or actively updated system: **any change to the Solr index completely
@@ -98,18 +98,18 @@ With `StableRandomSort` in place:
 - **Uploading new files** leaves the relative order of all previously existing documents intact.
 
 To prevent a newly uploaded resource from landing on an earlier page and shifting `offset` pagination by 1 during an
-active scroll session, a random sort uses a plain seed in the URL (`s=random-12345`) plus an `as_of` ceiling that the
-web client keeps in memory and sends only to the API:
+active scroll session, a random sort uses a plain seed in the URL (`s=random-3f2a`) plus an `as_of` ceiling that the web
+client keeps in memory and sends only to the API:
 
 1. **Client-side random session (`frontend/src/api`):**
-   - Whenever the user clicks **Random**, the frontend picks a random 16-bit `seed` and starts a new in-memory session
-     with `asOf = Date.now()`. Only the seed goes into the URL (`s=random-<seed>`); `as_of` does not, so the URL stays
-     clean and shareable.
+   - Whenever the user clicks **Random**, the frontend picks a random 16-bit `seed`, formats it as four lowercase hex
+     digits, and starts a new in-memory session with `asOf = Date.now()`. Only the seed goes into the URL
+     (`s=random-<hex>`); `as_of` does not, so the URL stays clean and shareable.
    - Reloading the page starts a new session, which resets the window so newly uploaded resources can appear. While
      scrolling, the same in-memory `as_of` keeps the pages stable.
 2. **Backend handling (`SearchRoutes`):**
-   - `sort=random-<seed>` selects `SortField.Random(seed)`. A malformed random sort (`random-abc`, `random-65536`, ...)
-     is rejected with a `400` instead of silently falling back to another sort.
+   - `sort=random-<hex>` selects `SortField.Random(seed)`. A malformed random sort (`random-xyz`, `random-12345`,
+     `random-ABCD`, ...) is rejected with a `400` instead of silently falling back to another sort.
    - `as_of` is an API query parameter applied as an upper ceiling on `uploadDateRange.max`
      (`time_added_l:[* TO as_of]`), combined via `math.min` with any explicit upload date filter `u`, and capped to the
      server's `now()` so a future value cannot admit uploads that happen mid-scroll. A value in the past is allowed and
