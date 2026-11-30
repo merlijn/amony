@@ -39,7 +39,7 @@ const Main = () => {
         streamable: urlParams.get("streamable")?.toLowerCase() === "false" ? false : undefined,
         noThumbnail: urlParams.get("no_thumbnail")?.toLowerCase() === "true" || undefined,
         contentTypes: parseContentTypeParam(urlParams.get("content_type") || ""),
-        sort: parseSortParam(urlParams.get("s") || "date_added;desc", urlParams.get("as_of")),
+        sort: parseSortParam(urlParams.get("s") || "date_added;desc"),
         duration: parseThresholdRangeParam(urlParams.get("d") || "-"),
         uploadAge: parseThresholdRangeParam(urlParams.get("u") || "-"),
         resolution: parseResolutionParam(urlParams.get("vq") || "0"),

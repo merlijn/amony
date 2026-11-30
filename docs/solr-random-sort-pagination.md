@@ -97,21 +97,24 @@ With `StableRandomSort` in place:
   order does not change at all.
 - **Uploading new files** leaves the relative order of all previously existing documents intact.
 
-To prevent a newly uploaded file from landing on an earlier page and shifting `offset` pagination by 1 during an active
-scroll session, a random sort is described by two plain URL parameters (e.g. `s=random-12345&as_of=1795971600123`):
+To prevent a newly uploaded resource from landing on an earlier page and shifting `offset` pagination by 1 during an
+active scroll session, a random sort uses a plain seed in the URL (`s=random-12345`) plus an `as_of` ceiling that the
+web client keeps in memory and sends only to the API:
 
-1. **Client-side sort selection (`useSortParam` in `frontend/src/api/Constants.tsx`):**
-   - Whenever the user clicks **Random**, the frontend picks a random 16-bit `seed` and captures `Date.now()` as
-     `as_of`, writing both parameters in a single history update.
-   - Both values stay plain and readable in the URL; there is no encoding or obfuscation. Editing them only changes the
-     order (`seed`) or the visibility window (`as_of`), never any server state.
+1. **Client-side random session (`frontend/src/api`):**
+   - Whenever the user clicks **Random**, the frontend picks a random 16-bit `seed` and starts a new in-memory session
+     with `asOf = Date.now()`. Only the seed goes into the URL (`s=random-<seed>`); `as_of` does not, so the URL stays
+     clean and shareable.
+   - Reloading the page starts a new session, which resets the window so newly uploaded resources can appear. While
+     scrolling, the same in-memory `as_of` keeps the pages stable.
 2. **Backend handling (`SearchRoutes`):**
    - `sort=random-<seed>` selects `SortField.Random(seed)`. A malformed random sort (`random-abc`, `random-65536`, ...)
      is rejected with a `400` instead of silently falling back to another sort.
-   - `as_of` is applied as an upper ceiling on `uploadDateRange.max` (`time_added_l:[* TO as_of]`), combined via
-     `math.min` with any explicit upload date filter `u`, and capped to the server's `now()` so a future value cannot
-     admit uploads that happen mid-scroll. A value in the past is allowed and simply narrows the window.
-   - Any media uploaded _after_ the user clicked Random is excluded until they refresh the seed, making `offset`
+   - `as_of` is an API query parameter applied as an upper ceiling on `uploadDateRange.max`
+     (`time_added_l:[* TO as_of]`), combined via `math.min` with any explicit upload date filter `u`, and capped to the
+     server's `now()` so a future value cannot admit uploads that happen mid-scroll. A value in the past is allowed and
+     simply narrows the window.
+   - Any resource uploaded _after_ the client's `as_of` is excluded until the session is renewed, making `offset`
      pagination immune to concurrent uploads.
 
 ---

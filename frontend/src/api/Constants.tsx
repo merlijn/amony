@@ -1,7 +1,7 @@
 import {Prefs} from "./Prefs";
 import {ContentTypeGroup, RandomSort, Resolution, SessionInfo, Sort, SortDirection, RegularSort, ThresholdFilter} from "./Model";
 import {useLocation, useNavigate} from "react-router-dom";
-import {buildUrl, copyParams} from "./Util";
+import {buildUrl, copyParams, beginRandomSession} from "./Util";
 import React from "react";
 
 const resolutions: Array<Resolution> =
@@ -17,27 +17,18 @@ const sortingOptions: Array<{value: RegularSort, label: string}> = [
 
 const defaultSortParam = "date_added;desc"
 
-export const generateRandomSort = (): RandomSort => ({
-  field: "random",
-  seed: Math.floor(Math.random() * 65536).toString(),
-  asOf: Date.now(),
-})
-
-const parseAsOf = (value: string | null | undefined): number | undefined => {
-  if (!value || !/^\d{1,15}$/.test(value))
-    return undefined
-
-  const asOf = parseInt(value, 10)
-  return asOf > 0 ? asOf : undefined
+export const generateRandomSort = (): RandomSort => {
+  const seed = Math.floor(Math.random() * 65536).toString()
+  beginRandomSession(seed)
+  return { field: "random", seed }
 }
 
-export const parseSortParam = (param: string, asOf?: string | null): Sort => {
+export const parseSortParam = (param: string): Sort => {
 
   if (param.startsWith("random-")) {
     const seed = param.substring(7)
-    if (/^\d{1,5}$/.test(seed) && parseInt(seed, 10) <= 65535) {
-      return { field: "random", seed, asOf: parseAsOf(asOf) }
-    }
+    if (/^\d{1,5}$/.test(seed) && parseInt(seed, 10) <= 65535)
+      return { field: "random", seed }
   }
 
   const split = param.split(";")
@@ -53,7 +44,7 @@ export const useSortParam = (): [Sort, (v: Sort) => void] => {
   const location = useLocation()
   const navigate = useNavigate()
   const urlParams = new URLSearchParams(location.search)
-  const sort: Sort = parseSortParam(urlParams.get("s") || defaultSortParam, urlParams.get("as_of"))
+  const sort: Sort = parseSortParam(urlParams.get("s") || defaultSortParam)
 
   const updateParam = (s: Sort) => {
     const newParams = copyParams(urlParams)
@@ -64,10 +55,7 @@ export const useSortParam = (): [Sort, (v: Sort) => void] => {
     else
       newParams.set("s", sortParam)
 
-    if (s.field === "random" && s.asOf !== undefined)
-      newParams.set("as_of", s.asOf.toString())
-    else
-      newParams.delete("as_of")
+    newParams.delete("as_of")
 
     navigate(buildUrl(location.pathname, newParams))
   }

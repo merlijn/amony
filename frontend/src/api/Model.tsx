@@ -40,7 +40,6 @@ export type RegularSort = {
 export type RandomSort = {
   field: 'random'
   seed: string
-  asOf?: number
 }
 
 export type Sort = RegularSort | RandomSort
