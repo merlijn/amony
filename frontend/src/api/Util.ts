@@ -31,6 +31,19 @@ export function copyParams(params: URLSearchParams) {
   return copy
 }
 
+let randomSession: { seed?: string, asOf: number } = { asOf: Date.now() }
+
+/** Starts a new in-memory random-sort window. Called when the user picks a new random order. */
+export const beginRandomSession = (seed: string): void => {
+  randomSession = { seed, asOf: Date.now() }
+}
+
+const asOfForSeed = (seed: string): number => {
+  if (randomSession.seed !== seed)
+    beginRandomSession(seed)
+  return randomSession.asOf
+}
+
 // https://stackoverflow.com/questions/15900485/
 export function formatByteSize(bytes: number, decimals: number = 2) {
   if (bytes === 0) return '0 Bytes';
@@ -107,7 +120,7 @@ export function resourceSelectionToParams(selection: ResourceSelection, offset: 
   const nowMillis = Date.now()
 
   const sort = selection.sort.field === "random"
-    ? `random-${selection.sort.seed.toString().padStart(5, '0')}`
+    ? `random-${selection.sort.seed}`
     : `${selection.sort.field}-${selection.sort.direction}`;
 
   return {
@@ -120,6 +133,7 @@ export function resourceSelectionToParams(selection: ResourceSelection, offset: 
     no_thumbnail: selection.noThumbnail || undefined,
     content_type: selection.contentTypes?.length ? selection.contentTypes : undefined,
     sort: sort,
+    as_of: selection.sort.field === "random" ? asOfForSeed(selection.sort.seed) : undefined,
     min_res: resolution?.direction === "min" ? resolution.value : undefined,
     max_res: resolution?.direction === "max" ? resolution.value : undefined,
     d: duration ? rangeAsParameter([duration.direction === "min" ? duration.value * 1000 : undefined, duration.direction === "max" ? duration.value * 1000 : undefined]) : undefined,

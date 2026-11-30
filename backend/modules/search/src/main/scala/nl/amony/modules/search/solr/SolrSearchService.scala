@@ -90,17 +90,14 @@ private[search] class SolrSearchService(config: SolrConfig, solr: SolrClient) ex
     val sort = query.sort.getOrElse(defaultSort)
 
     val solrSort = {
-
-      val solrField = sort.field match
-        case Title        => FieldNames.path
-        case DateAdded    => FieldNames.timeAdded
-        case Size         => FieldNames.filesize
-        case Duration     => FieldNames.duration
-        case Random(seed) => s"random_$seed"
-
       val direction = if sort.direction == Desc then "desc" else "asc"
 
-      s"$solrField $direction"
+      sort.field match
+        case Title        => s"${FieldNames.path} $direction"
+        case DateAdded    => s"${FieldNames.timeAdded} $direction"
+        case Size         => s"${FieldNames.filesize} $direction"
+        case Duration     => s"${FieldNames.duration} $direction"
+        case Random(seed) => StableRandomSort.sortClause(seed, direction)
     }
 
     val solrParams = new ModifiableSolrParams

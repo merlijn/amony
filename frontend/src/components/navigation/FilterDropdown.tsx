@@ -1,5 +1,5 @@
 import {useUrlParam} from "../../api/ReactUtils";
-import {Constants, generateRandomSeed, parseContentTypeParam, parseResolutionParam, parseThresholdRangeParam, resolutionAsParameter, thresholdRangeAsParameter, useSortParam} from "../../api/Constants";
+import {Constants, generateRandomSort, parseContentTypeParam, parseResolutionParam, parseThresholdRangeParam, resolutionAsParameter, thresholdRangeAsParameter, useSortParam} from "../../api/Constants";
 import * as Popover from "@radix-ui/react-popover";
 import './FilterDropdown.scss';
 import {MdTune, MdRefresh, MdArrowUpward, MdArrowDownward} from "react-icons/md";
@@ -129,7 +129,7 @@ const SortSection = ({ selectedValue, onChange }: SortSectionProps) => {
   const isRandom = selectedValue.field === "random";
 
   const selectRandom = () => {
-    onChange({ field: "random", seed: generateRandomSeed() });
+    onChange(generateRandomSort());
   };
 
   const toggleDirection = () => {

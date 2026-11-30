@@ -1,6 +1,7 @@
 import {Prefs} from "./Prefs";
-import {ContentTypeGroup, Resolution, SessionInfo, Sort, SortDirection, RegularSort, ThresholdFilter} from "./Model";
-import { useUrlParam } from "./ReactUtils";
+import {ContentTypeGroup, RandomSort, Resolution, SessionInfo, Sort, SortDirection, RegularSort, ThresholdFilter} from "./Model";
+import {useLocation, useNavigate} from "react-router-dom";
+import {buildUrl, copyParams, beginRandomSession} from "./Util";
 import React from "react";
 
 const resolutions: Array<Resolution> =
@@ -14,18 +15,20 @@ const sortingOptions: Array<{value: RegularSort, label: string}> = [
   { value: { field: "title", direction: "asc" },       label: "Title" },
   { value: { field: "duration", direction: "asc" },    label: "Duration" }];
 
-export const generateRandomSeed = (): number => {
-  return Math.floor(10000 + Math.random() * 90000);
+const defaultSortParam = "date_added;desc"
+
+export const generateRandomSort = (): RandomSort => {
+  const seed = Math.floor(Math.random() * 65536).toString(16).padStart(4, "0")
+  beginRandomSession(seed)
+  return { field: "random", seed }
 }
 
 export const parseSortParam = (param: string): Sort => {
 
   if (param.startsWith("random-")) {
-    const seedStr = param.substring(7)
-    const seed = parseInt(seedStr, 10)
-    if (!isNaN(seed) && seedStr.length === 5) {
+    const seed = param.substring(7)
+    if (/^[0-9a-f]{4}$/.test(seed))
       return { field: "random", seed }
-    }
   }
 
   const split = param.split(";")
@@ -34,14 +37,27 @@ export const parseSortParam = (param: string): Sort => {
   return { field : field, direction: dir }
 }
 
-export const useSortParam = (): [Sort, (v: Sort) => void] => {
+const sortAsParameter = (sort: Sort): string =>
+  sort.field === "random" ? `random-${sort.seed}` : `${sort.field};${sort.direction}`
 
-  const [param, setParam] = useUrlParam("s", "date_added;desc");
-  const sort: Sort = parseSortParam(param)
-  const updateParam = (s: Sort) => { 
-    setParam(s.field === "random" 
-      ? `random-${s.seed.toString().padStart(5, '0')}` 
-      : `${s.field};${s.direction}`) 
+export const useSortParam = (): [Sort, (v: Sort) => void] => {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const urlParams = new URLSearchParams(location.search)
+  const sort: Sort = parseSortParam(urlParams.get("s") || defaultSortParam)
+
+  const updateParam = (s: Sort) => {
+    const newParams = copyParams(urlParams)
+    const sortParam = sortAsParameter(s)
+
+    if (sortParam === defaultSortParam)
+      newParams.delete("s")
+    else
+      newParams.set("s", sortParam)
+
+    newParams.delete("as_of")
+
+    navigate(buildUrl(location.pathname, newParams))
   }
 
   return [sort, updateParam];

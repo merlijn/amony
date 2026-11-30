@@ -286,6 +286,10 @@ val searchDependencies = Seq(
   "org.apache.commons"           % "commons-compress"          % "1.28.0"
 )
 
+val searchTestDependencies = Seq(
+  "org.scalatest" %% "scalatest" % "3.2.20" % Test
+)
+
 val appDependencies = Seq(
   "org.typelevel"                 %% "cats-effect"                               % "3.7.1",
   "org.typelevel"                 %% "cats-mtl"                                  % "1.7.0",
@@ -406,8 +410,30 @@ lazy val search = project
   .dependsOn(resources, auth)
   .settings(commonSettings)
   .settings(
-    name := "search",
-    libraryDependencies ++= searchDependencies
+    name              := "search",
+    // Solr tar.gz generation
+    buildSolrTarGz    := Def.uncached {
+      import scala.sys.process._
+
+      val log        = streams.value.log
+      val sourceDir  = (Compile / resourceDirectory).value / "solr"
+      val targetFile = (Compile / resourceManaged).value / "solr.tar.gz"
+      if (!sourceDir.exists) {
+        log.error(s"Source directory does not exist: ${sourceDir.getAbsolutePath}")
+        Seq.empty
+      } else {
+        log.info(s"Generating solr tar at: ${targetFile.getAbsolutePath}")
+        // Ensure parent directory exists
+        IO.createDirectory(targetFile.getParentFile)
+
+        // Create tar.gz file using system commands
+        val tarCmd = s"tar -czf ${targetFile.getAbsolutePath} -C ${sourceDir.getAbsolutePath} ."
+        tarCmd.!
+        Seq(targetFile)
+      }
+    },
+    Compile / resourceGenerators += buildSolrTarGz.taskValue,
+    libraryDependencies ++= searchDependencies ++ searchTestDependencies
   )
 
 lazy val app = project
@@ -443,29 +469,6 @@ lazy val app = project
       "OTEL_SERVICE_NAME"        -> "amony-app"
     ),
     jibUseCurrentTimestamp  := true,
-
-    // Solr tar.gz generation
-    buildSolrTarGz := Def.uncached {
-      import scala.sys.process._
-
-      val log        = streams.value.log
-      val sourceDir  = (Compile / resourceDirectory).value / "solr"
-      val targetFile = (Compile / resourceManaged).value / "solr.tar.gz"
-      if (!sourceDir.exists) {
-        log.error(s"Source directory does not exist: ${sourceDir.getAbsolutePath}")
-        Seq.empty
-      } else {
-        log.info(s"Generating solr tar at: ${targetFile.getAbsolutePath}")
-        // Ensure parent directory exists
-        IO.createDirectory(targetFile.getParentFile)
-
-        // Create tar.gz file using system commands
-        val tarCmd = s"tar -czf ${targetFile.getAbsolutePath} -C ${sourceDir.getAbsolutePath} ."
-        tarCmd.!
-        Seq(targetFile)
-      }
-    },
-    Compile / resourceGenerators += buildSolrTarGz.taskValue,
 
     // Dump the migrated database schema, grounded in the real Liquibase migrations.
     exportDatabaseSchema := Def.uncached {

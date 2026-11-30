@@ -1617,7 +1617,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
-  /api/search/media:
+  /api/search/resources:
     get:
       tags:
       - search
@@ -1665,11 +1665,20 @@ paths:
         example: 1771751993045-
       - name: sort
         in: query
-        description: Sort field and direction (e.g., title-asc, random-12345)
+        description: Sort field and direction (e.g., title-asc, random-3f2a)
         required: false
         schema:
           type: string
         example: title-asc
+      - name: as_of
+        in: query
+        description: Only include media uploaded before this time (milliseconds since
+          UTC), capped to now. Used with random sorts.
+        required: false
+        schema:
+          type: integer
+          format: int64
+        example: 1771751993045
       - name: min_res
         in: query
         description: The minimum (vertical) resolution

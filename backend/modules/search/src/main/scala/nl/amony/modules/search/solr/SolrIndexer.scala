@@ -19,8 +19,11 @@ private[search] class SolrIndexer(config: SolrConfig, solr: SolrClient) extends 
   private[solr] def toSolrDocument(resource: ResourceInfo): SolrInputDocument = {
 
     val solrInputDocument: SolrInputDocument = new SolrInputDocument()
+    val (randomA, randomB)                   = StableRandomSort.coordinates(resource.resourceId)
 
     solrInputDocument.addField(FieldNames.id, resource.resourceId)
+    solrInputDocument.addField(FieldNames.randomA, randomA)
+    solrInputDocument.addField(FieldNames.randomB, randomB)
     solrInputDocument.addField(FieldNames.bucketId, resource.bucketId)
     solrInputDocument.addField(FieldNames.userId, resource.userId)
     solrInputDocument.addField(FieldNames.path, resource.path)

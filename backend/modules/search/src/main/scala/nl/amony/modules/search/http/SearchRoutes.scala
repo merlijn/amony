@@ -27,6 +27,7 @@ private[search] object SearchRoutes extends RoutesModule:
     d: Option[String],
     u: Option[String],
     sort: Option[String],
+    asOf: Option[Long],
     minRes: Option[Int],
     maxRes: Option[Int],
     offset: Option[Int],
@@ -41,7 +42,10 @@ private[search] object SearchRoutes extends RoutesModule:
   val n           = query[Option[Int]]("n").description("The number of results to return").example(Some(10))
   val d           = query[Option[String]]("d").description("The duration range in minutes").example(Some("10-30"))
   val u           = query[Option[String]]("u").description("The upload date range (milliseconds since UTC)").example(Some("1771751993045-"))
-  val sort        = query[Option[String]]("sort").description("Sort field and direction (e.g., title-asc, random-12345)").example(Some("title-asc"))
+  val sort        = query[Option[String]]("sort").description("Sort field and direction (e.g., title-asc, random-3f2a)").example(Some("title-asc"))
+  val asOf        = query[Option[Long]]("as_of")
+    .description("Only include media uploaded before this time (milliseconds since UTC), capped to now. Used with random sorts.")
+    .example(Some(1771751993045L))
   val minRes      = query[Option[Int]]("min_res").description("The minimum (vertical) resolution").example(Some(720))
   val maxRes      = query[Option[Int]]("max_res").description("The maximum (vertical) resolution").example(Some(1080))
   val offset      = query[Option[Int]]("offset").description("The offset for the search results").example(Some(12))
@@ -62,11 +66,12 @@ private[search] object SearchRoutes extends RoutesModule:
       endpoint
         .name("findResources").tag("search").description("Find resources using a search query").get
         .in(
-          ("api" / "search" / "media" / q)
+          ("api" / "search" / "resources" / q)
             .and(n)
             .and(d)
             .and(u)
             .and(sort)
+            .and(asOf)
             .and(minRes)
             .and(maxRes)
             .and(offset)
@@ -85,7 +90,6 @@ private[search] object SearchRoutes extends RoutesModule:
       .map(_._1)
 
   private val durationPattern = raw"(\d*)-(\d*)".r
-  private val randomPattern   = raw"random-(\d{5})".r
   private val sortPattern     = raw"(\w+)(?:-(asc|desc))?".r
 
   def apply(searchService: SearchService, config: SearchConfig, buckets: BucketRegistry)(
@@ -108,49 +112,61 @@ private[search] object SearchRoutes extends RoutesModule:
           val (minDuration, maxDuration)     = parseRange(queryDto.d)
           val (minUploadDate, maxUploadDate) = parseRange(queryDto.u)
 
-          val sortOption: SortOption = queryDto.sort.flatMap {
-            case randomPattern(seedStr)  =>
-              Try(seedStr.toInt).toOption.map(seed => SortOption(SortField.Random(seed), Desc))
-            case sortPattern(field, dir) =>
-              val sortField: SortField = field match
-                case "title"      => Title
-                case "size"       => Size
-                case "duration"   => Duration
-                case "date_added" => DateAdded
-                case _            => Title
-              val sortDir              = if dir == "desc" then Desc else Asc
-              Some(SortOption(sortField, sortDir))
-            case _                       => None
-          }.getOrElse(SortOption(Title, Asc))
+          val now = System.currentTimeMillis()
 
-          def query(excludeBuckets: Set[BucketId]) = Query(
-            q               = queryDto.q.map(s => sanitize(s, 64, c => c.isLetterOrDigit || c.isWhitespace)),
-            n               = Math.min(queryDto.n.getOrElse(config.defaultNumberOfResults), config.maximumNumberOfResults),
-            offset          = queryDto.offset.map(n => Math.max(0, n)),
-            // URL-passed tags are assumed to have owner=user for now.
-            includeTags     =
-              if queryDto.untagged.contains(true) then Set.empty else queryDto.tag.map(s => sanitize(s, 32, c => c.isLetterOrDigit)).toSet,
-            excludeBuckets  = excludeBuckets,
-            resolutionRange = ResolutionRange(min = queryDto.minRes, max = queryDto.maxRes),
-            durationRange   = DurationRange(minDuration, maxDuration),
-            uploadDateRange = UploadDateRange(minUploadDate, maxUploadDate),
-            sort            = Some(sortOption),
-            untagged        = queryDto.untagged.filter(identity),
-            streamable      = queryDto.streamable,
-            noThumbnail     = queryDto.noThumbnail.filter(identity),
-            contentTypes    = queryDto.contentType.toSet
-          )
+          val sortOrError: Either[BadRequestError, (SortOption, Option[Long])] = RandomSortParams.seed(queryDto.sort) match
+            case Left(error)       => Left(error)
+            case Right(Some(seed)) =>
+              Right((SortOption(SortField.Random(seed), Desc), RandomSortParams.asOf(queryDto.asOf, now)))
+            case Right(None)       =>
+              val sortOption = queryDto.sort match
+                case Some(sortPattern(field, dir)) =>
+                  val sortField: SortField = field match
+                    case "title"      => Title
+                    case "size"       => Size
+                    case "duration"   => Duration
+                    case "date_added" => DateAdded
+                    case _            => Title
+                  SortOption(sortField, if dir == "desc" then Desc else Asc)
+                case _                             => SortOption(Title, Asc)
+              Right((sortOption, None))
 
-          for
-            allBuckets <- buckets.all
-            excluded    = allBuckets.filterNot(bucket => auth.canAccessBucket(bucket.requiredRole)).map(_.id).toSet
-            response   <- searchService.searchMedia(query(excluded))
-          yield Right(SearchResponseDto(
-            offset  = response.offset,
-            total   = response.total,
-            results = response.results.map(toDto),
-            tags    = getSortedTags(response.tags)
-          ))
+          sortOrError match
+            case Left(error)                         => IO.pure(Left(error))
+            case Right((sortOption, sessionCeiling)) =>
+              val effectiveMaxUploadDate = (maxUploadDate, sessionCeiling) match
+                case (Some(explicitMax), Some(sessionMax)) => Some(math.min(explicitMax, sessionMax))
+                case (explicitMax, sessionMax)             => explicitMax.orElse(sessionMax)
+
+              def query(excludeBuckets: Set[BucketId]) = Query(
+                q               = queryDto.q.map(s => sanitize(s, 64, c => c.isLetterOrDigit || c.isWhitespace)),
+                n               = Math.min(queryDto.n.getOrElse(config.defaultNumberOfResults), config.maximumNumberOfResults),
+                offset          = queryDto.offset.map(n => Math.max(0, n)),
+                // URL-passed tags are assumed to have owner=user for now.
+                includeTags     =
+                  if queryDto.untagged.contains(true) then Set.empty
+                  else queryDto.tag.map(s => sanitize(s, 32, c => c.isLetterOrDigit)).toSet,
+                excludeBuckets  = excludeBuckets,
+                resolutionRange = ResolutionRange(min = queryDto.minRes, max = queryDto.maxRes),
+                durationRange   = DurationRange(minDuration, maxDuration),
+                uploadDateRange = UploadDateRange(minUploadDate, effectiveMaxUploadDate),
+                sort            = Some(sortOption),
+                untagged        = queryDto.untagged.filter(identity),
+                streamable      = queryDto.streamable,
+                noThumbnail     = queryDto.noThumbnail.filter(identity),
+                contentTypes    = queryDto.contentType.toSet
+              )
+
+              for
+                allBuckets <- buckets.all
+                excluded    = allBuckets.filterNot(bucket => auth.canAccessBucket(bucket.requiredRole)).map(_.id).toSet
+                response   <- searchService.searchMedia(query(excluded))
+              yield Right(SearchResponseDto(
+                offset  = response.offset,
+                total   = response.total,
+                results = response.results.map(toDto),
+                tags    = getSortedTags(response.tags)
+              ))
       }
     }
   }
