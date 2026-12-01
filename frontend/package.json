@@ -19,7 +19,7 @@
     "@radix-ui/react-tabs": "^1.1.21",
     "@tanstack/react-query": "5.108.0",
     "@testing-library/jest-dom": "8.0.0",
-    "@vidstack/react": "1.15.7",
+    "@videojs/react": "10.7.1",
     "axios": "1.21.1",
     "js-cookie": "3.0.8",
     "lodash": "4.18.1",

@@ -1,5 +1,5 @@
-import React, {useEffect, useRef, useState} from "react";
-import {MediaPlayerInstance} from "@vidstack/react";
+import React, {useEffect, useState} from "react";
+import {usePlayer} from "@videojs/react/video";
 import {getResourceById, ResourceDto, updateThumbnailTimestamp} from "../../api/generated";
 import {useAppConfig} from "../../api/ConfigContext";
 import {useResizeObserver} from "../../api/ReactUtils";
@@ -9,7 +9,7 @@ import './ThumbnailEditor.scss';
 
 interface ThumbnailEditorProps {
   resource: ResourceDto;
-  player: React.RefObject<MediaPlayerInstance | null>;
+  player: React.RefObject<HTMLVideoElement | null>;
   onResourceUpdated: (resource: ResourceDto) => void;
 }
 
@@ -18,33 +18,16 @@ const ThumbnailEditor = ({resource, player, onResourceUpdated}: ThumbnailEditorP
   const [expanded, setExpanded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [isHovering, setIsHovering] = useState(false);
-  const expandedRef = useRef(false);
   const config = useAppConfig();
   const {ref: previewRef, width: previewWidthPx} = useResizeObserver<HTMLDivElement>();
   const thumbnail = previewWidthPx !== undefined ? thumbnailUrl(resource, config, previewWidthPx) : undefined;
+  const requestControlsLock = usePlayer((state) => state.requestControlsLock);
 
-  // Keep controls pinned while the thumbnail editor is expanded.
-  // Vidstack's own button handlers resume idle tracking, so we listen
-  // for the controls-change event and re-pause whenever that happens.
+  // Keep the player controls pinned while the thumbnail editor is open.
   useEffect(() => {
-    expandedRef.current = expanded;
-    const el = player.current?.el;
-    if (!el) return;
-
-    if (expanded) {
-      player.current!.remoteControl.pauseControls();
-
-      const handler = () => {
-        if (expandedRef.current) {
-          player.current?.remoteControl.pauseControls();
-        }
-      };
-      el.addEventListener('controls-change', handler);
-      return () => el.removeEventListener('controls-change', handler);
-    } else {
-      player.current!.remoteControl.resumeControls();
-    }
-  }, [expanded, player]);
+    if (!expanded) return;
+    return requestControlsLock();
+  }, [expanded, requestControlsLock]);
 
   const onThumbnailClick = () => {
     if (!expanded) {
