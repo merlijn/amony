@@ -31,6 +31,10 @@
     video {
       height: 100%
     }
+
+    &[data-pointer-focus]:focus-visible {
+      outline-color: transparent;
+    }
   }
 
   z-index: 502;

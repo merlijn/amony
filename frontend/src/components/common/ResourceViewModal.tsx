@@ -1,10 +1,11 @@
-import React, {CSSProperties, useContext, useEffect, useRef, useState} from "react";
+import React, {CSSProperties, useContext, useEffect, useLayoutEffect, useRef, useState} from "react";
 import {isMobile} from "react-device-detect";
 import {boundedRatioBox} from "../../api/Util";
 import './ResourceViewModal.css';
 import * as Dialog from "@radix-ui/react-dialog";
 import './Dialog.scss';
 import '@videojs/react/video/skin.css';
+import {useContainer} from "@videojs/react";
 import {Video, VideoPlayer, VideoSkin, usePlayer} from "@videojs/react/video";
 import {ResourceDto} from "../../api/generated";
 import {resourceContentUrl, timelineThumbnailsUrl} from "../../api/ResourceUrls";
@@ -20,6 +21,29 @@ const InitialVolume = ({volume}: { volume: number }) => {
   useEffect(() => {
     if (volumeAvailability === 'available') setVolume(volume)
   }, [volumeAvailability, setVolume, volume])
+
+  return null
+}
+
+// Keep the keyboard focus ring off mouse interaction, since the container is focused programmatically.
+const PointerFocusSuppression = () => {
+  const container = useContainer()
+
+  useLayoutEffect(() => {
+    if (!container) return
+
+    container.setAttribute('data-pointer-focus', '')
+    const onPointerDown = () => container.setAttribute('data-pointer-focus', '')
+    const onKeyDown = () => container.removeAttribute('data-pointer-focus')
+
+    container.addEventListener('pointerdown', onPointerDown, true)
+    container.addEventListener('keydown', onKeyDown, true)
+    return () => {
+      container.removeEventListener('pointerdown', onPointerDown, true)
+      container.removeEventListener('keydown', onKeyDown, true)
+      container.removeAttribute('data-pointer-focus')
+    }
+  }, [container])
 
   return null
 }
@@ -73,6 +97,7 @@ const ResourceViewModal = (props: { resource?: ResourceDto, onHide: () => void }
                   </VideoSkin>
                 }
                 { isVideo && <InitialVolume volume = { 0.4 } /> }
+                { isVideo && <PointerFocusSuppression /> }
                 { session.isAdmin() && isVideo && resource &&
                   <ThumbnailEditor
                     resource = { resource }
