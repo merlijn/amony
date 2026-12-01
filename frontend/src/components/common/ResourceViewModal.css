@@ -19,7 +19,7 @@
     --media-accent-text-color: var(--text-on-accent);
     --media-border-radius: 0px;
     --media-border-color: transparent;
-    --media-focus-ring-color: var(--accent);
+    --media-focus-ring-color: transparent;
     --media-controls-before-start: visible;
 
     width: 100%;
@@ -30,10 +30,6 @@
 
     video {
       height: 100%
-    }
-
-    &[data-pointer-focus]:focus-visible {
-      outline-color: transparent;
     }
   }
 
