@@ -11,7 +11,7 @@ flowchart TB
 
   subgraph feature_group["feature modules"]
     auth["auth<br/>nl.amony.modules.auth.*<br/>api · crypt · dal · http"]
-    resources["resources<br/>nl.amony.modules.resources.*<br/>api · dal · http · local · util"]
+    resources["resources<br/>nl.amony.modules.resources.*<br/>api · dal · http · impl · util"]
     search["search<br/>nl.amony.modules.search.*<br/>api · http · solr"]
   end
 
@@ -42,5 +42,6 @@ flowchart TB
   search --> auth
   search --> resources
 
+  resources -.->|test| database
   messagebus -.->|test| database
 ```

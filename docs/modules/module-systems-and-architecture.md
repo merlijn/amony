@@ -8,7 +8,7 @@ committed refactor.
 The build now has coarse sbt modules:
 
 - `app` — composition root and tests
-- `platform/*` — shared infrastructure modules (`tapir`, `subprocess`, `messagebus`, `database`)
+- `platform/*` — shared infrastructure modules (`tapir`, `files`, `subprocess`, `messagebus`, `database`, `email`)
 - `modules` — `auth`, `resources`, `search`
 
 The package names match the module paths (`nl.amony.platform.*`, `nl.amony.modules.*`). `dependsOn` gives compile-time
@@ -83,8 +83,8 @@ interface it needs; `search` implements it. `resources` does not import the sear
 
 ### The media example
 
-`FileOperations` currently constructs `FFMpeg` and `ImageMagick` directly and maps domain `VideoContainer` to the
-ffmpeg-specific `ContainerFormat`. The domain therefore knows about an adapter detail.
+`FileOperations` (in `resources.impl`) currently calls `FFMpeg` and `ImageMagick` directly and maps domain
+`VideoContainer` to the ffmpeg-specific `ContainerFormat`. The domain therefore knows about an adapter detail.
 
 A port can invert that:
 
