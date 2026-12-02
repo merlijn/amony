@@ -9,12 +9,3 @@ allowBuilds:
   '@parcel/watcher': true
   '@scarf/scarf': false
   esbuild: true
-minimumReleaseAgeExclude:
-  - '@videojs/core@10.7.1'
-  - '@videojs/media@10.7.1'
-  - '@videojs/native-hls-video@10.7.1'
-  - '@videojs/react@10.7.1'
-  - '@videojs/spf@10.7.1'
-  - '@videojs/store@10.7.1'
-  - '@videojs/utils@10.7.1'
-  - video.js@10.7.1
