@@ -49,6 +49,13 @@
       matchUpdateTypes: ["minor", "patch"],
       groupName: "backend minor/patch dependencies",
     },
+    // Workflow action pins move as a set: a new action release usually lands together with the
+    // others, so bundle them into one PR instead of one per action.
+    {
+      matchManagers: ["github-actions"],
+      matchUpdateTypes: ["minor", "patch", "digest"],
+      groupName: "github actions dependencies",
+    },
 
     // pnpm rejects lockfile entries younger than 24 hours, so proposing a fresh release only
     // produces a red build; wait until the package has aged past that cutoff.
