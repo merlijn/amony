@@ -123,6 +123,8 @@ services:
   web:
     container_name: amony-web
     image: ghcr.io/merlijn/amony-web:dev
+    ports:
+      - "127.0.0.1:8183:80"
     restart: unless-stopped
 
   # Local identity provider (Dex), started by default.
