@@ -3,6 +3,8 @@
 A self-hosted media server application with a simple web UI. It scans a local directory for media files and lets you
 browse, organize and view them in a web browser.
 
+Test change only — please ignore.
+
 The server should work well for personal use up to 100k media files, depending on your hardware. Beyond that is
 untested.
 
