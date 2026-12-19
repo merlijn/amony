@@ -261,7 +261,7 @@ val resourcesDependencies = Seq(
   "org.apache.tika"                % "tika-core"                 % "4.2.0",
   "org.jsoup"                      % "jsoup"                     % "1.24.1",
   "com.softwaremill.sttp.shared"  %% "fs2"                       % "1.6.0",
-  "software.amazon.awssdk"         % "s3"                        % "2.59.13"
+  "software.amazon.awssdk"         % "s3"                        % "2.59.15"
 )
 
 val resourcesTestDependencies = Seq(
