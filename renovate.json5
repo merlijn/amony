@@ -128,5 +128,29 @@
       matchPackageNames: ["amony/certbot", "ghcr.io/merlijn/amony-app", "ghcr.io/merlijn/amony-web"],
       enabled: false,
     },
+
+    // Automerge minor/patch updates once the required `ci` check passes; majors and Docker/base
+    // image updates below stay manual, as nothing in CI builds or runs those images.
+    {
+      matchUpdateTypes: ["minor", "patch"],
+      automerge: true,
+    },
+    {
+      matchManagers: ["github-actions"],
+      matchUpdateTypes: ["digest"],
+      automerge: true,
+    },
+    {
+      matchUpdateTypes: ["major"],
+      automerge: false,
+    },
+    {
+      matchManagers: ["docker-compose", "dockerfile"],
+      automerge: false,
+    },
+    {
+      matchPackageNames: ["merlijn/amony-base"],
+      automerge: false,
+    },
   ],
 }

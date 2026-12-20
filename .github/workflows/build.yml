@@ -363,3 +363,29 @@ jobs:
           
             docker manifest push $IMAGE:$tag
           done < .docker-tags.txt
+
+  # Single stable check for the branch ruleset: web-image must succeed, and the path-filtered
+  # backend job must not fail (skipped when no backend files changed counts as passing).
+  ci:
+    name: ci
+    needs: [changes, web-image, build-backend]
+    if: always()
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Check job results
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          WEB_IMAGE_RESULT: ${{ needs.web-image.result }}
+          BUILD_BACKEND_RESULT: ${{ needs.build-backend.result }}
+        run: |
+          if [ "$WEB_IMAGE_RESULT" != "success" ]; then
+            echo "web-image did not succeed: $WEB_IMAGE_RESULT"
+            exit 1
+          fi
+          for result in "$CHANGES_RESULT" "$BUILD_BACKEND_RESULT"; do
+            if [ "$result" = "failure" ] || [ "$result" = "cancelled" ]; then
+              echo "A required job failed or was cancelled: $result"
+              exit 1
+            fi
+          done
+          echo "All required jobs passed (skipped counts as passing)."
