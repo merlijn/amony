@@ -175,3 +175,21 @@ databaseChangeLog:
             path: db/19-staged-uploads.sql
             splitStatements: true
             endDelimiter: ";"
+  - changeSet:
+      id: 20
+      author: merlijn
+      context: auth,resources
+      changes:
+        - sqlFile:
+            path: db/20-user-ids-uuid.sql
+            splitStatements: true
+            endDelimiter: ";"
+  - changeSet:
+      id: 21
+      author: merlijn
+      context: auth
+      changes:
+        - sqlFile:
+            path: db/21-user-display-name.sql
+            splitStatements: true
+            endDelimiter: ";"

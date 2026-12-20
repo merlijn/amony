@@ -34,7 +34,7 @@ const defaultLocalDirectory = (): LocalDirectoryStorageDto => ({
   sync: {
     enabled: false,
     syncOnStartup: true,
-    newFilesOwner: "admin",
+    newFilesOwner: "system",
     pollIntervalSeconds: 300,
     includePatterns: defaultIncludePatterns,
     excludePatterns: defaultExcludePatterns,

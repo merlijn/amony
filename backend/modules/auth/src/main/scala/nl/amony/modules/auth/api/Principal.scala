@@ -1,15 +1,8 @@
 package nl.amony.modules.auth.api
 
-import io.circe.Codec
-import sttp.tapir.Schema.annotations.customise
+sealed trait Principal {
+  def roles: Set[Role]
 
-import nl.amony.platform.tapir.required
-
-case class AuthToken(
-  userId: UserId,
-  @customise(required)
-  roles: Set[Role]
-) derives Codec, sttp.tapir.Schema {
   def isAnonymous: Boolean = roles.contains(Role.Anonymous)
 
   def hasPermission(permission: Permission)(using apiSecurity: ApiSecurity): Boolean =
@@ -19,6 +12,8 @@ case class AuthToken(
     apiSecurity.canAccessBucket(this, requiredRole)
 }
 
-object AuthToken {
-  val anonymous: AuthToken = AuthToken(userId = UserId.anonymous, roles = Set(Role.Anonymous))
+case object Anonymous extends Principal {
+  val roles: Set[Role] = Set(Role.Anonymous)
 }
+
+case class Authenticated(userId: UserId, roles: Set[Role], displayName: Option[String] = None) extends Principal

@@ -22,9 +22,9 @@ class ApiSecuritySpec extends AnyWordSpecLike {
     }
 
     "validating bucket access" should {
-      val anonymous     = AuthToken.anonymous
-      val authenticated = AuthToken(UserId("user-1"), Set(Role.Authenticated))
-      val admin         = AuthToken(UserId("admin"), Set(Role.Admin, Role.Authenticated))
+      val anonymous     = Anonymous
+      val authenticated = Authenticated(UserId.randomUser(), Set(Role.Authenticated))
+      val admin         = Authenticated(UserId.system, Set(Role.Admin, Role.Authenticated))
 
       "allow any token when the bucket requires no role" in {
         assert(noLogin.canAccessBucket(anonymous, None))

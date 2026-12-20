@@ -19,11 +19,12 @@ const VideoWall = lazy(() => import('./pages/VideoWall'));
 function App() {
   const sessionPromise = useMemo(() =>
       getSession()
-        .then((authToken) => ({
-          userId: authToken.userId,
-          roles: authToken.roles,
-          isLoggedIn: () => authToken.userId !== "anonymous",
-          isAdmin: () => authToken.roles.includes("admin")
+        .then((sessionResponse) => ({
+          userId: sessionResponse.userId ?? null,
+          displayName: sessionResponse.displayName ?? null,
+          roles: sessionResponse.roles,
+          isLoggedIn: () => sessionResponse.roles.includes("authenticated"),
+          isAdmin: () => sessionResponse.roles.includes("admin")
         } as SessionInfo))
         .catch((error: AxiosError) => {
           if (error.response?.status === 401) {

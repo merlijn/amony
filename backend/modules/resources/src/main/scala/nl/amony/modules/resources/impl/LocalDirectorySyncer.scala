@@ -69,7 +69,7 @@ final class LocalDirectorySyncer(
           case true  => IO.pure(None)
           case false =>
             (for
-              resource <- EitherT(newResource(f, UserId(config.sync.newFilesOwner)))
+              resource <- EitherT(newResource(f, config.sync.newFilesOwner))
             yield ResourceAdded(resource)).foldF(
               e => IO(logger.error(s"Skipping unreadable file: ${f.path}", e.cause)).as(None),
               r => IO.pure(Some(r))

@@ -57,8 +57,10 @@ class AuthRoutesSpec extends AnyWordSpecLike with Matchers with MockitoSugar {
     userInfoUrl  = Uri.unsafeParse("https://idp.example.com/userinfo")
   )
 
+  private val testUserId = UserId.randomUser()
+
   private val refreshedAuthentication =
-    new TokenManager(authConfig.jwt).createAccessAndRefreshTokens(Some("user-1"), Set(Role.Authenticated))
+    new TokenManager(authConfig.jwt).createAccessAndRefreshTokens(Some(testUserId.toString), Set(Role.Authenticated))
 
   loginServiceMock.identityProviders returns Map(provider.name -> provider)
   loginServiceMock.createState(any[String]) returns IO.pure(testState)
@@ -131,14 +133,14 @@ class AuthRoutesSpec extends AnyWordSpecLike with Matchers with MockitoSugar {
     "processing session requests" should {
 
       val userToken =
-        new TokenManager(authConfig.jwt).createAccessAndRefreshTokens(Some("user-1"), Set(Role.Authenticated)).accessToken
+        new TokenManager(authConfig.jwt).createAccessAndRefreshTokens(Some(testUserId.toString), Set(Role.Authenticated)).accessToken
 
       "return the current session for a valid access token" in new EndpointFixture(authRoutes, AuthRoutes.sessionEndpoint) {
         val response = request(path = "/api/auth/session").cookie("access_token", userToken).sendUnsafeSync()
 
         response.code shouldBe StatusCode.Ok
-        decode[AuthToken](response.body.getOrElse(fail("expected a response body"))) shouldBe
-          Right(AuthToken(UserId("user-1"), Set(Role.Authenticated)))
+        decode[SessionResponse](response.body.getOrElse(fail("expected a response body"))) shouldBe
+          Right(SessionResponse(Some(testUserId), Set(Role.Authenticated), None))
       }
 
       "reject requests without an access token" in new EndpointFixture(authRoutes, AuthRoutes.sessionEndpoint) {
@@ -158,7 +160,8 @@ class AuthRoutesSpec extends AnyWordSpecLike with Matchers with MockitoSugar {
         val response = request(path = "/api/auth/session").sendUnsafeSync()
 
         response.code shouldBe StatusCode.Ok
-        decode[AuthToken](response.body.getOrElse(fail("expected a response body"))) shouldBe Right(AuthToken.anonymous)
+        decode[SessionResponse](response.body.getOrElse(fail("expected a response body"))) shouldBe
+          Right(SessionResponse(None, Set(Role.Anonymous), None))
         response.header("Set-Cookie") shouldBe None
       }
 
@@ -169,18 +172,19 @@ class AuthRoutesSpec extends AnyWordSpecLike with Matchers with MockitoSugar {
         val response = request(path = "/api/auth/session").cookie(refreshTokenCookieName, refreshedAuthentication.refreshToken).sendUnsafeSync()
 
         response.code shouldBe StatusCode.Ok
-        decode[AuthToken](response.body.getOrElse(fail("expected a response body"))) shouldBe
-          Right(AuthToken(UserId("user-1"), Set(Role.Authenticated)))
+        decode[SessionResponse](response.body.getOrElse(fail("expected a response body"))) shouldBe
+          Right(SessionResponse(Some(testUserId), Set(Role.Authenticated), None))
         response.header("Set-Cookie").isDefined shouldBe true
       }
 
       "return the current session for a valid access token" in new EndpointFixture(optionalLoginRoutes, AuthRoutes.sessionEndpoint) {
-        val userToken = new TokenManager(optionalLoginConfig.jwt).createAccessAndRefreshTokens(Some("user-1"), Set(Role.Authenticated)).accessToken
+        val userToken =
+          new TokenManager(optionalLoginConfig.jwt).createAccessAndRefreshTokens(Some(testUserId.toString), Set(Role.Authenticated)).accessToken
         val response  = request(path = "/api/auth/session").cookie("access_token", userToken).sendUnsafeSync()
 
         response.code shouldBe StatusCode.Ok
-        decode[AuthToken](response.body.getOrElse(fail("expected a response body"))) shouldBe
-          Right(AuthToken(UserId("user-1"), Set(Role.Authenticated)))
+        decode[SessionResponse](response.body.getOrElse(fail("expected a response body"))) shouldBe
+          Right(SessionResponse(Some(testUserId), Set(Role.Authenticated), None))
       }
     }
   }

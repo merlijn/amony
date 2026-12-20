@@ -126,10 +126,10 @@ private[dal] object Queries extends Logging {
         GROUP BY (${CollectionRow.columns})
       """.query(json *: json.opt).map((collection, tags) => (collection.as[CollectionRow].toOption.get, decodeTags(tags)))
 
-    val getByUserIdJoined: Query[(String, Option[java.util.UUID]), (CollectionRow, Set[Tag])] =
+    val getByUserIdJoined: Query[(java.util.UUID, Option[java.util.UUID]), (CollectionRow, Set[Tag])] =
       sql"""
         $joinTables
-        WHERE c.user_id = ${varchar(64)} AND c.parent_id IS NOT DISTINCT FROM ${uuid.opt}
+        WHERE c.user_id = $uuid AND c.parent_id IS NOT DISTINCT FROM ${uuid.opt}
         GROUP BY (${CollectionRow.columns})
       """.query(json *: json.opt).map((collection, tags) => (collection.as[CollectionRow].toOption.get, decodeTags(tags)))
 

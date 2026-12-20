@@ -75,7 +75,7 @@ object BucketConfigDto:
             sync               = ScanSettingsDto(
               enabled             = local.sync.enabled,
               syncOnStartup       = local.sync.syncOnStartup,
-              newFilesOwner       = local.sync.newFilesOwner,
+              newFilesOwner       = if local.sync.newFilesOwner == UserId.system then "system" else local.sync.newFilesOwner.toString,
               pollIntervalSeconds = local.sync.pollInterval.toSeconds,
               includePatterns     = local.sync.includePatterns,
               excludePatterns     = local.sync.excludePatterns
@@ -125,6 +125,7 @@ object BucketConfigDto:
           local      <- dto.localDirectory.toRight("LocalDirectory storage settings are required")
           path       <- parsePath("path", local.path)
           uploadPath <- parsePath("upload path", local.relativeUploadPath)
+          owner      <- UserId.fromConfigString(local.sync.newFilesOwner)
         yield ResourceBucketConfig(
           id                    = dto.id.strip(),
           requiredRole          = requiredRole,
@@ -134,7 +135,7 @@ object BucketConfigDto:
             sync               = ScanConfig(
               enabled         = local.sync.enabled,
               syncOnStartup   = local.sync.syncOnStartup,
-              newFilesOwner   = local.sync.newFilesOwner.strip(),
+              newFilesOwner   = owner,
               pollInterval    = local.sync.pollIntervalSeconds.seconds,
               includePatterns = local.sync.includePatterns.map(_.strip()).filter(_.nonEmpty),
               excludePatterns = local.sync.excludePatterns.map(_.strip()).filter(_.nonEmpty)

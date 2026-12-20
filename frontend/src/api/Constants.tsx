@@ -152,8 +152,9 @@ const defaultPrefs: Prefs = {
 }
 
 const anonymousSession: SessionInfo = {
-  userId: "anonymous",
-  roles: [],
+  userId: null,
+  displayName: null,
+  roles: ["anonymous"],
   isLoggedIn: () => false,
   isAdmin: () => false,
 }

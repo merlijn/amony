@@ -12,6 +12,7 @@ import sttp.model.StatusCode
 import sttp.model.headers.Cookie.SameSite
 import sttp.model.headers.CookieValueWithMeta
 import sttp.tapir.*
+import sttp.tapir.Schema.annotations.customise
 import sttp.tapir.json.circe.jsonBody
 
 import nl.amony.modules.auth.AuthConfig
@@ -21,6 +22,14 @@ import nl.amony.platform.tapir.error.{BadGatewayError, BadRequestError, ErrorRes
 
 private[auth] case class IdentityProviderDto(name: String, loginUrl: String) derives Codec, Schema
 private[auth] case class LogoutResponse(logoutUrl: Option[String]) derives Codec, Schema
+
+private[auth] case class SessionResponse(userId: Option[UserId], @customise(required) roles: Set[Role], displayName: Option[String]) derives Codec,
+      Schema
+
+private[auth] object SessionResponse:
+  def fromPrincipal(principal: Principal): SessionResponse = principal match
+    case Anonymous                             => SessionResponse(None, Anonymous.roles, None)
+    case Authenticated(id, roles, displayName) => SessionResponse(Some(id), roles, displayName.orElse(id.displayName))
 
 private[auth] object AuthRoutes extends RoutesModule, Logging:
 
@@ -32,13 +41,13 @@ private[auth] object AuthRoutes extends RoutesModule, Logging:
   val callbackErrorOutput: EndpointOutput[SecurityError | NotFoundError | BadRequestError | BadGatewayError] =
     ErrorResponse.of[SecurityError, NotFoundError, BadRequestError, BadGatewayError]
 
-  val sessionEndpoint: Endpoint[SecurityInput, Option[String], SecurityError, (AuthToken, AuthCookies), Any] =
+  val sessionEndpoint: Endpoint[SecurityInput, Option[String], SecurityError, (SessionResponse, AuthCookies), Any] =
     register(endpoint
       .tag("auth").name("getSession").description("Get the current session")
       .get.in("api" / "auth" / "session")
       .securityIn(securityInput)
       .in(refreshTokenCookie)
-      .out(jsonBody[AuthToken])
+      .out(jsonBody[SessionResponse])
       .out(AuthCookies.endpointOutput)
       .errorOut(errorOutput))
 
@@ -107,20 +116,22 @@ private[auth] object AuthRoutes extends RoutesModule, Logging:
           case Right(authentication) => Right(apiSecurity.createCookies(authentication))
       }
 
-      securedServerLogic(endpoint = sessionEndpoint, authorize = input => Right(apiSecurity.decodeAccessToken(input.accessToken))) {
-        auth => refreshToken =>
-          if auth.isAnonymous && refreshToken.isDefined then
+      securedServerLogic(endpoint = sessionEndpoint, authorize = input => Right(apiSecurity.resolvePrincipal(input.accessToken))) {
+        principal => refreshToken =>
+          if principal.isAnonymous && refreshToken.isDefined then
             loginService.refresh(refreshToken.get).map:
               case Right(authentication)                  =>
-                Right(apiSecurity.decodeAccessToken(Some(authentication.accessToken)) -> apiSecurity.createCookies(authentication))
+                Right(SessionResponse.fromPrincipal(apiSecurity.resolvePrincipal(Some(authentication.accessToken))) -> apiSecurity.createCookies(
+                  authentication
+                ))
               case Left(_) if apiSecurity.isLoginRequired =>
                 Left(SecurityError.Unauthorized)
               case Left(_)                                =>
-                Right(auth -> AuthCookies.empty)
-          else if auth.isAnonymous && apiSecurity.isLoginRequired then
+                Right(SessionResponse.fromPrincipal(principal) -> AuthCookies.empty)
+          else if principal.isAnonymous && apiSecurity.isLoginRequired then
             IO.pure(Left(SecurityError.Unauthorized))
           else
-            IO.pure(Right(auth -> AuthCookies.empty))
+            IO.pure(Right(SessionResponse.fromPrincipal(principal) -> AuthCookies.empty))
       }
 
       securedServerLogic(endpoint = logoutEndpoint, authorize = apiSecurity.authorizeXsrf) { _ => (providerIdTokenCookie, origin) =>

@@ -81,9 +81,9 @@ private[resources] object ResourceRoutes extends RoutesModule, Logging:
     using apiSecurity: ApiSecurity
   ): ServerEndpoints[IO] = {
 
-    def getVisibleBucket(auth: AuthToken, bucketId: BucketId): EitherT[IO, NotFoundError, ResourceBucket] =
+    def getVisibleBucket(principal: Principal, bucketId: BucketId): EitherT[IO, NotFoundError, ResourceBucket] =
       EitherT.fromOptionF(
-        buckets.get(bucketId).map(_.filter(bucket => auth.canAccessBucket(bucket.requiredRole))),
+        buckets.get(bucketId).map(_.filter(bucket => principal.canAccessBucket(bucket.requiredRole))),
         NotFoundError("not_found", "Resource not found")
       )
 
@@ -91,9 +91,9 @@ private[resources] object ResourceRoutes extends RoutesModule, Logging:
       case ResourceJobError.NotFound          => NotFoundError("not_found", "Resource not found")
       case ResourceJobError.Rejected(message) => BadRequestError("job_rejected", message)
 
-    def getResource(auth: AuthToken, bucketId: BucketId, resourceId: ResourceId): EitherT[IO, NotFoundError, (ResourceBucket, ResourceInfo)] =
+    def getResource(principal: Principal, bucketId: BucketId, resourceId: ResourceId): EitherT[IO, NotFoundError, (ResourceBucket, ResourceInfo)] =
       for
-        bucket   <- getVisibleBucket(auth, bucketId)
+        bucket   <- getVisibleBucket(principal, bucketId)
         resource <- EitherT.fromOptionF(bucket.getResourceInfo(resourceId), NotFoundError("not_found", "Resource not found"))
       yield bucket -> resource
 
@@ -149,11 +149,15 @@ private[resources] object ResourceRoutes extends RoutesModule, Logging:
         yield ()
       }
 
-      securedServerLogicT(endpoint = uploadResource, requiredPermission = Permission.UploadResource) { token => (bucketId, fileName, body) =>
-        for
-          bucket   <- getVisibleBucket(token, bucketId)
-          resource <- EitherT(bucket.uploadResource(token.userId, fileName, body)).leftSemiflatMap(mapUploadError)
-        yield toDto(resource)
+      securedServerLogicT(endpoint = uploadResource, requiredPermission = Permission.UploadResource) { principal => (bucketId, fileName, body) =>
+        principal match
+          case Authenticated(userId, _, _) =>
+            for
+              bucket   <- getVisibleBucket(principal, bucketId)
+              resource <- EitherT(bucket.uploadResource(userId, fileName, body)).leftSemiflatMap(mapUploadError)
+            yield toDto(resource)
+          case Anonymous                   =>
+            EitherT.leftT[IO, ResourceDto](SecurityError.Unauthorized)
       }
     }
   }

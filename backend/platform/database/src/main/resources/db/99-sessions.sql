@@ -1,6 +1,6 @@
 CREATE TABLE user_sessions (
     session_id      INT NOT NULL,
-    user_id         VARCHAR(64) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_id         UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     device_name     VARCHAR(128),
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_active_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),

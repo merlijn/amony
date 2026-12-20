@@ -11,7 +11,7 @@ import pureconfig.*
 import pureconfig.generic.FieldCoproductHint
 import pureconfig.generic.scala3.HintsAwareConfigReaderDerivation.deriveReader
 
-import nl.amony.modules.auth.api.Role
+import nl.amony.modules.auth.api.{Role, UserId}
 import nl.amony.modules.resources.util.Base32
 import nl.amony.platform.files.GlobPatterns
 
@@ -54,7 +54,7 @@ object BucketStorageConfig:
 case class ScanConfig(
   enabled: Boolean,
   syncOnStartup: Boolean,
-  newFilesOwner: String,
+  newFilesOwner: UserId,
   pollInterval: FiniteDuration,
   includePatterns: List[String],
   excludePatterns: List[String]
@@ -98,7 +98,6 @@ case class LocalDirectoryStorageConfig(
     else if sync.includePatterns.isEmpty then Left("At least one include pattern is required")
     else if invalidPatterns.isDefined then Left(invalidPatterns.get)
     else if sync.pollInterval.toSeconds < 1 then Left("Poll interval must be at least 1 second")
-    else if sync.newFilesOwner.isBlank then Left("New files owner is required")
     else Right(copy(path = resourcePath))
   }
 

@@ -10,6 +10,8 @@ import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpecLike
 import pureconfig.ConfigSource
 
+import nl.amony.modules.auth.api.UserId
+
 class ResourceBucketConfigSpec extends AnyWordSpecLike with Matchers {
 
   private def localStorage(path: Path): LocalDirectoryStorageConfig =
@@ -18,7 +20,7 @@ class ResourceBucketConfigSpec extends AnyWordSpecLike with Matchers {
       sync               = ScanConfig(
         enabled         = false,
         syncOnStartup   = false,
-        newFilesOwner   = "admin",
+        newFilesOwner   = UserId.system,
         pollInterval    = 1.minute,
         includePatterns = List("**/*.{mp4,jpg}"),
         excludePatterns = List("**/.*", "**/@eaDir", "samples/**")
@@ -99,7 +101,6 @@ class ResourceBucketConfigSpec extends AnyWordSpecLike with Matchers {
         error(s.copy(sync = s.sync.copy(includePatterns = Nil))) shouldBe "At least one include pattern is required"
         error(s.copy(sync = s.sync.copy(excludePatterns = List("{x")))) shouldBe "Invalid pattern: '{x'"
         error(s.copy(sync = s.sync.copy(pollInterval = 0.seconds))) shouldBe "Poll interval must be at least 1 second"
-        error(s.copy(sync = s.sync.copy(newFilesOwner = " "))) shouldBe "New files owner is required"
       }
     }
 

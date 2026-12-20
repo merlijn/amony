@@ -26,7 +26,7 @@ class ResourceOperationsSpec extends AnyWordSpecLike with Matchers:
       sync               = ScanConfig(
         enabled         = false,
         syncOnStartup   = false,
-        newFilesOwner   = "admin",
+        newFilesOwner   = UserId.system,
         pollInterval    = 60.seconds,
         includePatterns = List("**/*"),
         excludePatterns = Nil
@@ -47,7 +47,7 @@ class ResourceOperationsSpec extends AnyWordSpecLike with Matchers:
     ResourceInfo(
       bucketId    = BucketId("bucket"),
       resourceId  = ResourceId(UUID.randomUUID().toString),
-      userId      = UserId("admin"),
+      userId      = UserId.system,
       path        = ResourcePath(path),
       partialHash = "test-hash",
       size        = 1L
@@ -73,7 +73,7 @@ class ResourceOperationsSpec extends AnyWordSpecLike with Matchers:
           sync               = ScanConfig(
             enabled         = false,
             syncOnStartup   = false,
-            newFilesOwner   = "admin",
+            newFilesOwner   = UserId.system,
             pollInterval    = 60.seconds,
             includePatterns = List("**/*"),
             excludePatterns = Nil

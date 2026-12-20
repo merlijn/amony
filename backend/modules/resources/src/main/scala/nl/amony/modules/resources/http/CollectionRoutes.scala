@@ -58,30 +58,38 @@ private[resources] object CollectionRoutes extends RoutesModule:
     using apiSecurity: ApiSecurity
   ): ServerEndpoints[IO] = {
 
-    def canAccessBucket(auth: AuthToken, bucketId: BucketId): IO[Boolean] =
-      buckets.get(bucketId).map(_.exists(bucket => auth.canAccessBucket(bucket.requiredRole)))
+    def canAccessBucket(principal: Principal, bucketId: BucketId): IO[Boolean] =
+      buckets.get(bucketId).map(_.exists(bucket => principal.canAccessBucket(bucket.requiredRole)))
 
     routes[IO] {
 
-      securedServerLogic(endpoint = getCollections, requiredPermission = Permission.ManageCollections) { auth => _ =>
-        collectionsDal.getCollectionsForUser(auth.userId).map(_.map(toDto)).map(Right(_))
+      securedServerLogic(endpoint = getCollections, requiredPermission = Permission.ManageCollections) { principal => _ =>
+        principal match
+          case Authenticated(userId, _, _) =>
+            collectionsDal.getCollectionsForUser(userId).map(_.map(toDto)).map(Right(_))
+          case Anonymous                   =>
+            IO.pure(Left(SecurityError.Unauthorized))
       }
 
-      securedServerLogicT(endpoint = createCollection, requiredPermission = Permission.ManageCollections) { auth => dto =>
-        for
-          sanitizedName        <- sanitize(dto.name, 128, _ => true)
-          sanitizedDescription <- sanitizeOpt(dto.description, 1280, _ => true)
-          sanitizedTags        <- sanitizeTags(dto.tags)
-          collection            = Collection(
-                                    id          = CollectionId(java.util.UUID.randomUUID()),
-                                    parentId    = dto.parentId.map(CollectionId(_)),
-                                    userId      = auth.userId,
-                                    name        = sanitizedName,
-                                    description = sanitizedDescription,
-                                    tags        = sanitizedTags.toSet.map(Tag.user)
-                                  )
-          _                    <- EitherT.right[BadRequestError | NotFoundError](collectionsDal.insertCollection(collection))
-        yield toDto(collection)
+      securedServerLogicT(endpoint = createCollection, requiredPermission = Permission.ManageCollections) { principal => dto =>
+        principal match
+          case Authenticated(userId, _, _) =>
+            for
+              sanitizedName        <- sanitize(dto.name, 128, _ => true)
+              sanitizedDescription <- sanitizeOpt(dto.description, 1280, _ => true)
+              sanitizedTags        <- sanitizeTags(dto.tags)
+              collection            = Collection(
+                                        id          = CollectionId(java.util.UUID.randomUUID()),
+                                        parentId    = dto.parentId.map(CollectionId(_)),
+                                        userId      = userId,
+                                        name        = sanitizedName,
+                                        description = sanitizedDescription,
+                                        tags        = sanitizedTags.toSet.map(Tag.user)
+                                      )
+              _                    <- EitherT.right[SecurityError | NotFoundError | BadRequestError](collectionsDal.insertCollection(collection))
+            yield toDto(collection)
+          case Anonymous                   =>
+            EitherT.leftT[IO, CollectionDto](SecurityError.Unauthorized: SecurityError | NotFoundError | BadRequestError)
       }
 
       securedServerLogicT(endpoint = addResourceToCollection, requiredPermission = Permission.ManageCollections) {
@@ -101,17 +109,21 @@ private[resources] object CollectionRoutes extends RoutesModule:
       }
 
       securedServerLogic(endpoint = getResourcesInCollection, requiredPermission = Permission.ManageCollections) {
-        token => collectionId =>
-          collectionsDal.getCollectionById(collectionId).flatMap {
-            case Some(collection) if collection.userId == token.userId =>
-              for
-                all       <- buckets.all
-                accessible = all.filter(bucket => token.canAccessBucket(bucket.requiredRole)).map(_.id).toSet
-                resources <- collectionsDal.getResourcesInCollection(collectionId)
-              yield Right(resources.filter(resource => accessible.contains(resource.bucketId)).map(toDto))
-            case _                                                     =>
+        principal => collectionId =>
+          principal match
+            case Authenticated(userId, _, _) =>
+              collectionsDal.getCollectionById(collectionId).flatMap {
+                case Some(collection) if collection.userId == userId =>
+                  for
+                    all       <- buckets.all
+                    accessible = all.filter(bucket => principal.canAccessBucket(bucket.requiredRole)).map(_.id).toSet
+                    resources <- collectionsDal.getResourcesInCollection(collectionId)
+                  yield Right(resources.filter(resource => accessible.contains(resource.bucketId)).map(toDto))
+                case _                                               =>
+                  IO.pure(Left(NotFoundError("not_found", "Collection not found")))
+              }
+            case Anonymous                   =>
               IO.pure(Left(NotFoundError("not_found", "Collection not found")))
-          }
       }
     }
   }

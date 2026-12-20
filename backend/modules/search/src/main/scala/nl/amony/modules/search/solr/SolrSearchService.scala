@@ -47,7 +47,8 @@ private[search] class SolrSearchService(config: SolrConfig, solr: SolrClient) ex
     val resourceType       = document.getFieldValue(FieldNames.resourceType).asInstanceOf[String]
     val thumbnailTimestamp = Option(document.getFieldValue(FieldNames.thumbnailTimestamp)).map(_.asInstanceOf[Int])
     val tags               = Option(document.getFieldValues(FieldNames.tags)).map(_.asInstanceOf[java.util.List[String]].asScala).getOrElse(List.empty).toSet
-    val userId             = document.getFieldValue(FieldNames.userId).asInstanceOf[String]
+    val userIdString       = document.getFieldValue(FieldNames.userId).asInstanceOf[String]
+    val userId             = UserId.parse(userIdString).fold(error => throw new IllegalArgumentException(error), identity)
     val streamable         = Option(document.getFieldValue(FieldNames.streamable))
       .map(_.asInstanceOf[String])
       .flatMap {
@@ -70,7 +71,7 @@ private[search] class SolrSearchService(config: SolrConfig, solr: SolrClient) ex
     ResourceInfo(
       bucketId           = BucketId(bucketId),
       resourceId         = ResourceId(resourceId),
-      userId             = UserId(userId),
+      userId             = userId,
       path               = ResourcePath(path),
       size               = size,
       partialHash        = partialHash,

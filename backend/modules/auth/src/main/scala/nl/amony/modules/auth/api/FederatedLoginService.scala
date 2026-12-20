@@ -126,16 +126,29 @@ class FederatedLoginService(config: AuthConfig, httpClient: Backend[IO], userDat
       .filter(_.nonEmpty)
       .getOrElse(provider.defaultRoles.values)
 
+  private def displayNameOf(userInfo: UserInfo): Option[String] = {
+    val givenAndFamily = List(userInfo.given_name, userInfo.family_name).flatten.map(_.strip()).filter(_.nonEmpty)
+    userInfo.name.map(_.strip()).filter(_.nonEmpty).orElse(Option.when(givenAndFamily.nonEmpty)(givenAndFamily.mkString(" ")))
+  }
+
   private def getOrInsertUser(provider: IdentityProvider, userInfo: UserInfo, email: String): IO[User] = {
     userDatabase.getByEmail(email).flatMap {
-      case Some(userRow) => IO.pure(userRow.toUser)
+      case Some(userRow) =>
+        val existing = userRow.toUser
+        existing.displayName match
+          case Some(_) => IO.pure(existing)
+          case None    =>
+            displayNameOf(userInfo) match
+              case Some(name) => userDatabase.updateDisplayName(existing.id, Some(name)).map(_ => existing.copy(displayName = Some(name)))
+              case None       => IO.pure(existing)
       case None          =>
         val newUser = User(
-          id             = UserId(UUID.randomUUID().toString),
+          id             = UserId.randomUser(),
           email          = email,
           authProvider   = provider.name,
           authSubject    = userInfo.sub,
-          timeRegistered = Instant.now
+          timeRegistered = Instant.now,
+          displayName    = displayNameOf(userInfo)
         )
         userDatabase.insert(UserRow.fromUser(newUser)).map(_ => newUser)
     }
@@ -156,7 +169,7 @@ class FederatedLoginService(config: AuthConfig, httpClient: Backend[IO], userDat
       user           <- EitherT.liftF(getOrInsertUser(providerConfig, userInfo, email))
       roles           = resolveRoles(providerConfig, userInfoJson)
     yield tokenManager
-      .createAccessAndRefreshTokens(Some(user.id), roles = roles)
+      .createAccessAndRefreshTokens(Some(user.id.toString), roles = roles, displayName = user.displayName)
       .copy(providerIdToken = providerIdTokenFor(providerConfig, tokenResponse))
 
   /** The provider ID token is only retained when it will be needed as `id_token_hint` at logout. */

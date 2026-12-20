@@ -33,7 +33,7 @@ class SolrIndexerSpec extends AnyWordSpecLike with Matchers {
         val resource = ResourceInfo(
           bucketId           = BucketId("media"),
           resourceId         = ResourceId("resource-id"),
-          userId             = UserId("user-id"),
+          userId             = UserId.randomUser(),
           path               = ResourcePath("videos/clip.mp4"),
           size               = 123456L,
           partialHash        = "partial-hash",

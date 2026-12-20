@@ -18,7 +18,7 @@ class ResourceOperationSpec extends AnyWordSpecLike {
   ) = ResourceInfo(
     bucketId           = BucketId("test"),
     resourceId         = ResourceId("resource"),
-    userId             = UserId("user"),
+    userId             = UserId.randomUser(),
     path               = ResourcePath("video.mp4"),
     partialHash        = "test-hash",
     size               = 1L,
@@ -29,7 +29,7 @@ class ResourceOperationSpec extends AnyWordSpecLike {
   private def imageInfo(width: Int, height: Int) = ResourceInfo(
     bucketId    = BucketId("test"),
     resourceId  = ResourceId("resource"),
-    userId      = UserId("user"),
+    userId      = UserId.randomUser(),
     path        = ResourcePath("image.jpg"),
     partialHash = "test-hash",
     size        = 1L,
@@ -84,7 +84,7 @@ class ResourceOperationSpec extends AnyWordSpecLike {
         val info = ResourceInfo(
           bucketId    = BucketId("test"),
           resourceId  = ResourceId("resource"),
-          userId      = UserId("user"),
+          userId      = UserId.randomUser(),
           path        = ResourcePath("file"),
           partialHash = "test-hash",
           size        = 1L
