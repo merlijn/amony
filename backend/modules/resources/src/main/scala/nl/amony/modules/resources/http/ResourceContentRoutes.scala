@@ -177,12 +177,12 @@ object ResourceContentRoutes extends Logging {
   )(using apiSecurity: ApiSecurity): HttpRoutes[IO] = {
 
     // The content routes are not Tapir endpoints, so the access token has to be read from the cookie directly.
-    def authToken(req: Request[IO]) =
+    def principal(req: Request[IO]) =
       val accessToken = req.cookies.find(_.name == authCookieName).map(_.content)
-      apiSecurity.decodeAccessToken(accessToken)
+      apiSecurity.resolvePrincipal(accessToken)
 
     def getBucket(req: Request[IO], bucketId: BucketId): OptionT[IO, ResourceBucket] =
-      OptionT(buckets.get(bucketId)).filter(bucket => authToken(req).canAccessBucket(bucket.requiredRole))
+      OptionT(buckets.get(bucketId)).filter(bucket => principal(req).canAccessBucket(bucket.requiredRole))
 
     def maybeResponse(option: OptionT[IO, Response[IO]]): IO[Response[IO]] =
       option.value.attempt.map {

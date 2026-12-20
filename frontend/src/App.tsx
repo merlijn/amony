@@ -20,9 +20,9 @@ function App() {
   const sessionPromise = useMemo(() =>
       getSession()
         .then((authToken) => ({
-          userId: authToken.userId,
+          userId: authToken.userId ?? null,
           roles: authToken.roles,
-          isLoggedIn: () => authToken.userId !== "anonymous",
+          isLoggedIn: () => authToken.roles.includes("authenticated"),
           isAdmin: () => authToken.roles.includes("admin")
         } as SessionInfo))
         .catch((error: AxiosError) => {

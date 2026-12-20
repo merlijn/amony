@@ -1809,7 +1809,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthToken'
+                $ref: '#/components/schemas/SessionResponse'
         '400':
           description: Invalid value
           content:
@@ -2147,20 +2147,6 @@ components:
           type: string
         timelinePreviewToken:
           type: string
-    AuthToken:
-      title: AuthToken
-      type: object
-      required:
-      - userId
-      - roles
-      properties:
-        userId:
-          type: string
-        roles:
-          type: array
-          uniqueItems: true
-          items:
-            type: string
     BucketConfigDto:
       title: BucketConfigDto
       type: object
@@ -2486,6 +2472,19 @@ components:
             $ref: '#/components/schemas/ResourceDto'
         tags:
           type: array
+          items:
+            type: string
+    SessionResponse:
+      title: SessionResponse
+      type: object
+      required:
+      - roles
+      properties:
+        userId:
+          type: string
+        roles:
+          type: array
+          uniqueItems: true
           items:
             type: string
     ThumbnailResolutionDto:

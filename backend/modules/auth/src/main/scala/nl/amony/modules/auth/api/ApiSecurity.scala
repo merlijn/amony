@@ -28,7 +28,7 @@ class ApiSecurity(authConfig: AuthConfig) extends Logging:
   private val decoder: JwtDecoder  = authConfig.decoder
   private val xsrfProtectedMethods = Set(Method.POST, Method.PUT, Method.PATCH, Method.DELETE)
 
-  private val adminToken = AuthToken(
+  private val adminPrincipal = Authenticated(
     userId = UserId("admin"),
     roles  = Set(Role.Admin, Role.Authenticated)
   )
@@ -45,28 +45,28 @@ class ApiSecurity(authConfig: AuthConfig) extends Logging:
     requireXsrfToken(securityInput.xsrfCookie, securityInput.xXsrfHeader)
 
   /** Authorizes an endpoint that only requires a valid double-submit token, such as refresh/logout. */
-  def authorizeXsrf(securityInput: SecurityInput): Either[SecurityError, AuthToken] =
-    requireXsrfProtection(securityInput).map(_ => AuthToken.anonymous)
+  def authorizeXsrf(securityInput: SecurityInput): Either[SecurityError, Principal] =
+    requireXsrfProtection(securityInput).map(_ => Anonymous)
 
   /**
-   * Resolves an auth token from a raw access token value, without any XSRF checks.
+   * Resolves the principal from a raw access token value, without any XSRF checks.
    * Intended for non-Tapir (http4s) routes that need to evaluate access control.
    */
-  def decodeAccessToken(accessToken: Option[String]): AuthToken =
-    if !authConfig.enabled then adminToken
+  def resolvePrincipal(accessToken: Option[String]): Principal =
+    if !authConfig.enabled then adminPrincipal
     else
       accessToken match
-        case None              => AuthToken.anonymous
+        case None              => Anonymous
         case Some(accessToken) =>
           decoder.decode(accessToken) match
-            case Left(_)        => AuthToken.anonymous
-            case Right(decoded) => AuthToken(decoded.userId, decoded.roles + Role.Authenticated)
+            case Left(_)        => Anonymous
+            case Right(decoded) => Authenticated(decoded.userId, decoded.roles + Role.Authenticated)
 
-  private def resolveToken(securityInput: SecurityInput): Either[SecurityError, AuthToken] =
-    val token = decodeAccessToken(securityInput.accessToken)
-    if authConfig.enabled && !token.roles.contains(Role.Anonymous) && xsrfProtectedMethods.contains(securityInput.method) then
-      requireXsrfProtection(securityInput).map(_ => token)
-    else Right(token)
+  private def resolveToken(securityInput: SecurityInput): Either[SecurityError, Principal] =
+    val principal = resolvePrincipal(securityInput.accessToken)
+    if authConfig.enabled && !principal.roles.contains(Role.Anonymous) && xsrfProtectedMethods.contains(securityInput.method) then
+      requireXsrfProtection(securityInput).map(_ => principal)
+    else Right(principal)
 
   def isLoginRequired: Boolean = authConfig.enabled && authConfig.requireLogin
 
@@ -75,24 +75,24 @@ class ApiSecurity(authConfig: AuthConfig) extends Logging:
     val candidate = host.trim
     candidate.nonEmpty && allowedHosts.exists(_.trim.equalsIgnoreCase(candidate))
 
-  def authorize(requiredPermission: Option[Permission] = None)(securityInput: SecurityInput): Either[SecurityError, AuthToken] =
-    resolveToken(securityInput).flatMap { token =>
-      if isLoginRequired && token.isAnonymous then Left(SecurityError.Unauthorized)
+  def authorize(requiredPermission: Option[Permission] = None)(securityInput: SecurityInput): Either[SecurityError, Principal] =
+    resolveToken(securityInput).flatMap { principal =>
+      if isLoginRequired && principal.isAnonymous then Left(SecurityError.Unauthorized)
       else
         requiredPermission match
-          case None             => Right(token)
+          case None             => Right(principal)
           case Some(permission) =>
-            if hasPermission(token, permission) then Right(token)
-            else if token.isAnonymous then Left(SecurityError.Unauthorized)
+            if hasPermission(principal, permission) then Right(principal)
+            else if principal.isAnonymous then Left(SecurityError.Unauthorized)
             else Left(SecurityError.Forbidden)
     }
 
-  def userAccess(authToken: AuthToken): RoleAccessConfig = authConfig.access(authToken)
+  def userAccess(principal: Principal): RoleAccessConfig = authConfig.access(principal)
 
-  def hasPermission(authToken: AuthToken, permission: Permission): Boolean = userAccess(authToken).permissions.contains(permission)
+  def hasPermission(principal: Principal, permission: Permission): Boolean = userAccess(principal).permissions.contains(permission)
 
-  def canAccessBucket(authToken: AuthToken, requiredRole: Option[Role]): Boolean =
-    !(isLoginRequired && authToken.isAnonymous) && (authToken.roles.contains(Role.Admin) || requiredRole.forall(authToken.roles.contains))
+  def canAccessBucket(principal: Principal, requiredRole: Option[Role]): Boolean =
+    !(isLoginRequired && principal.isAnonymous) && (principal.roles.contains(Role.Admin) || requiredRole.forall(principal.roles.contains))
 
   def createCookies(apiAuthentication: Authentication): AuthCookies = {
     val accessTokenCookie = CookieValueWithMeta.unsafeApply(

@@ -137,8 +137,8 @@ class AuthRoutesSpec extends AnyWordSpecLike with Matchers with MockitoSugar {
         val response = request(path = "/api/auth/session").cookie("access_token", userToken).sendUnsafeSync()
 
         response.code shouldBe StatusCode.Ok
-        decode[AuthToken](response.body.getOrElse(fail("expected a response body"))) shouldBe
-          Right(AuthToken(UserId("user-1"), Set(Role.Authenticated)))
+        decode[SessionResponse](response.body.getOrElse(fail("expected a response body"))) shouldBe
+          Right(SessionResponse(Some(UserId("user-1")), Set(Role.Authenticated)))
       }
 
       "reject requests without an access token" in new EndpointFixture(authRoutes, AuthRoutes.sessionEndpoint) {
@@ -158,7 +158,8 @@ class AuthRoutesSpec extends AnyWordSpecLike with Matchers with MockitoSugar {
         val response = request(path = "/api/auth/session").sendUnsafeSync()
 
         response.code shouldBe StatusCode.Ok
-        decode[AuthToken](response.body.getOrElse(fail("expected a response body"))) shouldBe Right(AuthToken.anonymous)
+        decode[SessionResponse](response.body.getOrElse(fail("expected a response body"))) shouldBe
+          Right(SessionResponse(None, Set(Role.Anonymous)))
         response.header("Set-Cookie") shouldBe None
       }
 
@@ -169,8 +170,8 @@ class AuthRoutesSpec extends AnyWordSpecLike with Matchers with MockitoSugar {
         val response = request(path = "/api/auth/session").cookie(refreshTokenCookieName, refreshedAuthentication.refreshToken).sendUnsafeSync()
 
         response.code shouldBe StatusCode.Ok
-        decode[AuthToken](response.body.getOrElse(fail("expected a response body"))) shouldBe
-          Right(AuthToken(UserId("user-1"), Set(Role.Authenticated)))
+        decode[SessionResponse](response.body.getOrElse(fail("expected a response body"))) shouldBe
+          Right(SessionResponse(Some(UserId("user-1")), Set(Role.Authenticated)))
         response.header("Set-Cookie").isDefined shouldBe true
       }
 
@@ -179,8 +180,8 @@ class AuthRoutesSpec extends AnyWordSpecLike with Matchers with MockitoSugar {
         val response  = request(path = "/api/auth/session").cookie("access_token", userToken).sendUnsafeSync()
 
         response.code shouldBe StatusCode.Ok
-        decode[AuthToken](response.body.getOrElse(fail("expected a response body"))) shouldBe
-          Right(AuthToken(UserId("user-1"), Set(Role.Authenticated)))
+        decode[SessionResponse](response.body.getOrElse(fail("expected a response body"))) shouldBe
+          Right(SessionResponse(Some(UserId("user-1")), Set(Role.Authenticated)))
       }
     }
   }

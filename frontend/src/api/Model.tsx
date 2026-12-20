@@ -45,7 +45,7 @@ export type RandomSort = {
 export type Sort = RegularSort | RandomSort
 
 export type SessionInfo = {
-  userId: string
+  userId: string | null
   roles: string[]
   isLoggedIn: () => boolean
   isAdmin: () => boolean

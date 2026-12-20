@@ -13,7 +13,7 @@ import pureconfig.generic.FieldCoproductHint
 import pureconfig.generic.scala3.HintsAwareConfigReaderDerivation.deriveReader
 import sttp.model.Uri
 
-import nl.amony.modules.auth.api.{AuthToken, JwtDecoder, Permission, Role, RolesFrom}
+import nl.amony.modules.auth.api.{Anonymous, Authenticated, JwtDecoder, Permission, Principal, Role, RolesFrom}
 
 given ConfigReader[Uri] = ConfigReader.fromString[Uri](str => Uri.parse(str).left.map(err => CannotConvert(str, "Uri", err)))
 
@@ -98,10 +98,11 @@ case class AuthConfig(
     permissions = Permission.values.toSet
   )
 
-  def access(authToken: AuthToken): RoleAccessConfig =
-    if authToken.roles.contains(Role.Anonymous) then anonymousAccess
-    else if authToken.roles.contains(Role.Admin) then adminAccess
-    else authToken.roles.flatMap(accessControl.get).foldLeft(authenticatedAccess)(merge)
+  def access(principal: Principal): RoleAccessConfig = principal match
+    case Anonymous                                                 => anonymousAccess
+    case Authenticated(_, roles) if roles.contains(Role.Anonymous) => anonymousAccess
+    case Authenticated(_, roles) if roles.contains(Role.Admin)     => adminAccess
+    case Authenticated(_, roles)                                   => roles.flatMap(accessControl.get).foldLeft(authenticatedAccess)(merge)
 
   private def merge(acc: RoleAccessConfig, cfg: RoleAccessConfig): RoleAccessConfig =
     RoleAccessConfig(

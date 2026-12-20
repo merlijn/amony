@@ -26,7 +26,7 @@ const Profile = () => {
 
         <Tabs.Content className="tab-content" value="user">
           <InfoTable>
-            <InfoRow label="User ID">{session.userId}</InfoRow>
+            <InfoRow label="User ID">{session.userId ?? "-"}</InfoRow>
             <InfoRow label="Roles">{session.roles.length > 0 ? session.roles.join(", ") : "-"}</InfoRow>
           </InfoTable>
         </Tabs.Content>
