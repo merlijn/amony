@@ -5,7 +5,7 @@ import * as Tabs from "@radix-ui/react-tabs"
 import "../common/Dialog.scss"
 import DialogWindow from "../common/DialogWindow"
 import InfoTable, {InfoRow} from "../common/InfoTable"
-import {dateMillisToString, durationInMillisToString, formatByteSize} from "../../api/Util"
+import {dateMillisToString, durationInMillisToString, formatByteSize, formatUserId} from "../../api/Util"
 import "./ResourceDetailsDialog.scss"
 
 type ResourceDetailsDialogProps = {
@@ -42,7 +42,7 @@ const ResourceDetailsDialog = ({resource, visible, onHide}: ResourceDetailsDialo
       <InfoRow label="Resource ID">{displayResource.resourceId}</InfoRow>
       <InfoRow label="Hash">{displayResource.partialHash || "-"}</InfoRow>
       <InfoRow label="Bucket ID">{displayResource.bucketId}</InfoRow>
-      <InfoRow label="Owner">{displayResource.userId}</InfoRow>
+      <InfoRow label="Owner">{displayResource.ownerDisplayName ? `${displayResource.ownerDisplayName} (${displayResource.userId})` : formatUserId(displayResource.userId)}</InfoRow>
       <InfoRow label="Path">{displayResource.path}</InfoRow>
       <InfoRow label="File size">{fileSize} ({displayResource.sizeInBytes} bytes)</InfoRow>
       <InfoRow label="Title">{displayResource.title || "-"}</InfoRow>

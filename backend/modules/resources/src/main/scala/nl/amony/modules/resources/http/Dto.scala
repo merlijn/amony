@@ -48,6 +48,7 @@ case class ResourceDto(
   timeAdded: Long,
   timeLastModified: Option[Long],
   userId: UserId,
+  ownerDisplayName: Option[String] = None,
   title: Option[String],
   description: Option[String],
   @customise(required)
@@ -58,7 +59,7 @@ case class ResourceDto(
   contentVersion: String,
   @customise(required)
   clips: List[ClipDto],
-  fullMeta: Option[Json] = None
+  fullMeta: Option[Json]           = None
 ) derives Codec {
 
   def toDomain(): ResourceInfo = {
@@ -157,6 +158,7 @@ def toDto(resource: ResourceInfo): ResourceDto = {
     timeAdded          = resource.timeAdded.getOrElse(0L),
     timeLastModified   = resource.timeLastModified,
     userId             = resource.userId,
+    ownerDisplayName   = resource.userId.displayName,
     title              = resource.title,
     description        = resource.description,
     // Only user-owned tags are exposed for now; system tags stay hidden.

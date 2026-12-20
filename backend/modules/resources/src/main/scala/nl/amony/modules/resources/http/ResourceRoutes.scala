@@ -151,12 +151,12 @@ private[resources] object ResourceRoutes extends RoutesModule, Logging:
 
       securedServerLogicT(endpoint = uploadResource, requiredPermission = Permission.UploadResource) { principal => (bucketId, fileName, body) =>
         principal match
-          case Authenticated(userId, _) =>
+          case Authenticated(userId, _, _) =>
             for
               bucket   <- getVisibleBucket(principal, bucketId)
               resource <- EitherT(bucket.uploadResource(userId, fileName, body)).leftSemiflatMap(mapUploadError)
             yield toDto(resource)
-          case Anonymous                =>
+          case Anonymous                   =>
             EitherT.leftT[IO, ResourceDto](SecurityError.Unauthorized)
       }
     }

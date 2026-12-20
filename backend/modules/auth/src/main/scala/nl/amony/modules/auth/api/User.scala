@@ -5,5 +5,6 @@ case class User(
   authProvider: String,
   authSubject: String,
   email: String,
-  timeRegistered: java.time.Instant
+  timeRegistered: java.time.Instant,
+  displayName: Option[String] = None
 )

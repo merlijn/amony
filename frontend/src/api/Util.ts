@@ -57,6 +57,16 @@ export function formatByteSize(bytes: number, decimals: number = 2) {
   return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
 }
 
+const wellKnownUserLabels: Record<string, string> = {
+  "00000000-0000-8000-8000-000000000000": "system",
+  "00000000-0000-8000-8000-000000000001": "superuser",
+}
+
+/** Human-readable label for well-known system user ids; other ids are shown as-is. */
+export function formatUserId(userId: string) {
+  return wellKnownUserLabels[userId] ?? userId
+}
+
 export function labelForResolution(height: number) {
   const matches = Constants.resolutions.filter((e) => height >= e.value)
   const match = matches[matches.length-1]

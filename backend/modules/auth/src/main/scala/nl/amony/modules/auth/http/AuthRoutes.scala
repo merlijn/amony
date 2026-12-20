@@ -23,12 +23,13 @@ import nl.amony.platform.tapir.error.{BadGatewayError, BadRequestError, ErrorRes
 private[auth] case class IdentityProviderDto(name: String, loginUrl: String) derives Codec, Schema
 private[auth] case class LogoutResponse(logoutUrl: Option[String]) derives Codec, Schema
 
-private[auth] case class SessionResponse(userId: Option[UserId], @customise(required) roles: Set[Role]) derives Codec, Schema
+private[auth] case class SessionResponse(userId: Option[UserId], @customise(required) roles: Set[Role], displayName: Option[String]) derives Codec,
+      Schema
 
 private[auth] object SessionResponse:
   def fromPrincipal(principal: Principal): SessionResponse = principal match
-    case Anonymous                => SessionResponse(None, Anonymous.roles)
-    case Authenticated(id, roles) => SessionResponse(Some(id), roles)
+    case Anonymous                             => SessionResponse(None, Anonymous.roles, None)
+    case Authenticated(id, roles, displayName) => SessionResponse(Some(id), roles, displayName.orElse(id.displayName))
 
 private[auth] object AuthRoutes extends RoutesModule, Logging:
 

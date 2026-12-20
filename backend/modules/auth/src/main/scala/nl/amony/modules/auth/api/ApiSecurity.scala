@@ -29,8 +29,9 @@ class ApiSecurity(authConfig: AuthConfig) extends Logging:
   private val xsrfProtectedMethods = Set(Method.POST, Method.PUT, Method.PATCH, Method.DELETE)
 
   private val adminPrincipal = Authenticated(
-    userId = UserId.system,
-    roles  = Set(Role.Admin, Role.Authenticated)
+    userId      = UserId.system,
+    roles       = Set(Role.Admin, Role.Authenticated),
+    displayName = Some("system")
   )
 
   /** Validates the double-submit token: the XSRF cookie must be present and match the request header. */
@@ -60,7 +61,7 @@ class ApiSecurity(authConfig: AuthConfig) extends Logging:
         case Some(accessToken) =>
           decoder.decode(accessToken) match
             case Left(_)        => Anonymous
-            case Right(decoded) => Authenticated(decoded.userId, decoded.roles + Role.Authenticated)
+            case Right(decoded) => decoded.copy(roles = decoded.roles + Role.Authenticated)
 
   private def resolveToken(securityInput: SecurityInput): Either[SecurityError, Principal] =
     val principal = resolvePrincipal(securityInput.accessToken)

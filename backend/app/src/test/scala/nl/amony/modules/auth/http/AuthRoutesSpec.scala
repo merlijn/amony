@@ -140,7 +140,7 @@ class AuthRoutesSpec extends AnyWordSpecLike with Matchers with MockitoSugar {
 
         response.code shouldBe StatusCode.Ok
         decode[SessionResponse](response.body.getOrElse(fail("expected a response body"))) shouldBe
-          Right(SessionResponse(Some(testUserId), Set(Role.Authenticated)))
+          Right(SessionResponse(Some(testUserId), Set(Role.Authenticated), None))
       }
 
       "reject requests without an access token" in new EndpointFixture(authRoutes, AuthRoutes.sessionEndpoint) {
@@ -161,7 +161,7 @@ class AuthRoutesSpec extends AnyWordSpecLike with Matchers with MockitoSugar {
 
         response.code shouldBe StatusCode.Ok
         decode[SessionResponse](response.body.getOrElse(fail("expected a response body"))) shouldBe
-          Right(SessionResponse(None, Set(Role.Anonymous)))
+          Right(SessionResponse(None, Set(Role.Anonymous), None))
         response.header("Set-Cookie") shouldBe None
       }
 
@@ -173,7 +173,7 @@ class AuthRoutesSpec extends AnyWordSpecLike with Matchers with MockitoSugar {
 
         response.code shouldBe StatusCode.Ok
         decode[SessionResponse](response.body.getOrElse(fail("expected a response body"))) shouldBe
-          Right(SessionResponse(Some(testUserId), Set(Role.Authenticated)))
+          Right(SessionResponse(Some(testUserId), Set(Role.Authenticated), None))
         response.header("Set-Cookie").isDefined shouldBe true
       }
 
@@ -184,7 +184,7 @@ class AuthRoutesSpec extends AnyWordSpecLike with Matchers with MockitoSugar {
 
         response.code shouldBe StatusCode.Ok
         decode[SessionResponse](response.body.getOrElse(fail("expected a response body"))) shouldBe
-          Right(SessionResponse(Some(testUserId), Set(Role.Authenticated)))
+          Right(SessionResponse(Some(testUserId), Set(Role.Authenticated), None))
       }
     }
   }

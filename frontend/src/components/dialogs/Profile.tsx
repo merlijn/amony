@@ -4,6 +4,7 @@ import DialogWindow from '../common/DialogWindow';
 import InfoTable, {InfoRow} from '../common/InfoTable';
 import {authLogout} from '../../api/generated';
 import {SessionContext} from '../../api/Constants';
+import {formatUserId} from '../../api/Util';
 
 const Profile = () => {
 
@@ -26,7 +27,8 @@ const Profile = () => {
 
         <Tabs.Content className="tab-content" value="user">
           <InfoTable>
-            <InfoRow label="User ID">{session.userId ?? "-"}</InfoRow>
+            <InfoRow label="Display name">{session.displayName ?? "-"}</InfoRow>
+            <InfoRow label="User ID">{session.userId ? formatUserId(session.userId) : "-"}</InfoRow>
             <InfoRow label="Roles">{session.roles.length > 0 ? session.roles.join(", ") : "-"}</InfoRow>
           </InfoTable>
         </Tabs.Content>

@@ -10,7 +10,7 @@ import scribe.Logging
 
 import nl.amony.modules.auth.{JwtAlgorithmConfig, JwtConfig}
 
-case class JwtClaims(roles: Set[Role]) derives Codec
+case class JwtClaims(roles: Set[Role], displayName: Option[String] = None) derives Codec
 
 class JwtDecoder(algo: JwtAlgorithmConfig) extends Logging:
   def decode(token: String): Either[Throwable, Authenticated] =
@@ -19,7 +19,7 @@ class JwtDecoder(algo: JwtAlgorithmConfig) extends Logging:
       content <- parser.decode[JwtClaims](decoded.content)
       subject <- decoded.subject.toRight(new IllegalStateException("Token subject is missing"))
       userId  <- UserId.parse(subject).left.map(new IllegalArgumentException(_))
-    yield Authenticated(userId, content.roles)
+    yield Authenticated(userId, content.roles, content.displayName)
 
 class TokenManager(jwtConfig: JwtConfig) {
 
@@ -32,13 +32,13 @@ class TokenManager(jwtConfig: JwtConfig) {
     }
   }
 
-  def createAccessAndRefreshTokens(maybeSubject: Option[String], roles: Set[Role]): Authentication = {
-    val content = Encoder[JwtClaims].apply(JwtClaims(roles)).noSpaces
+  def createAccessAndRefreshTokens(maybeSubject: Option[String], roles: Set[Role], displayName: Option[String] = None): Authentication = {
+    val content = Encoder[JwtClaims].apply(JwtClaims(roles, displayName)).noSpaces
 
     createAccessAndRefreshTokens(maybeSubject, content)
   }
 
-  private def createAccessAndRefreshTokens(maybeSubject: Option[String], content: String = "{}"): Authentication = {
+  private def createAccessAndRefreshTokens(maybeSubject: Option[String], content: String): Authentication = {
 
     val now = Instant.now
 

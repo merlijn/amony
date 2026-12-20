@@ -184,3 +184,12 @@ databaseChangeLog:
             path: db/20-user-ids-uuid.sql
             splitStatements: true
             endDelimiter: ";"
+  - changeSet:
+      id: 21
+      author: merlijn
+      context: auth
+      changes:
+        - sqlFile:
+            path: db/21-user-display-name.sql
+            splitStatements: true
+            endDelimiter: ";"

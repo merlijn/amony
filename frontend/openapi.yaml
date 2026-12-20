@@ -2351,6 +2351,8 @@ components:
         userId:
           type: string
           format: uuid
+        ownerDisplayName:
+          type: string
         title:
           type: string
         description:
@@ -2489,6 +2491,8 @@ components:
           uniqueItems: true
           items:
             type: string
+        displayName:
+          type: string
     ThumbnailResolutionDto:
       title: ThumbnailResolutionDto
       type: object

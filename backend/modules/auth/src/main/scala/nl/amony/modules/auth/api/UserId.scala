@@ -21,6 +21,9 @@ object UserId:
 
     def isApp: Boolean = isInGroup(id, 1)
 
+    def displayName: Option[String] =
+      if id == system then Some("system") else if id == superUser then Some("superuser") else None
+
   def parse(value: String): Either[String, UserId] =
     val candidate = value.strip()
     if !CanonicalUuid.matches(candidate) then Left(s"Invalid user id: $value")
