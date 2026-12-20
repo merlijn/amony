@@ -47,7 +47,7 @@ case class ResourceDto(
   path: String,
   timeAdded: Long,
   timeLastModified: Option[Long],
-  userId: String,
+  userId: UserId,
   title: Option[String],
   description: Option[String],
   @customise(required)
@@ -66,7 +66,7 @@ case class ResourceDto(
     ResourceInfo(
       bucketId           = BucketId(bucketId),
       resourceId         = ResourceId(resourceId),
-      userId             = UserId(userId),
+      userId             = userId,
       path               = ResourcePath(path),
       partialHash        = partialHash,
       size               = sizeInBytes,

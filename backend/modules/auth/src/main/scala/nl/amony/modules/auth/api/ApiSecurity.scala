@@ -29,7 +29,7 @@ class ApiSecurity(authConfig: AuthConfig) extends Logging:
   private val xsrfProtectedMethods = Set(Method.POST, Method.PUT, Method.PATCH, Method.DELETE)
 
   private val adminPrincipal = Authenticated(
-    userId = UserId("admin"),
+    userId = UserId.system,
     roles  = Set(Role.Admin, Role.Authenticated)
   )
 

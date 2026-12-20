@@ -15,7 +15,7 @@ private[auth] object OAuthStateRow {
   val decoder: Decoder[OAuthStateRow] = (int8 *: varchar(64) *: timestamptz).to[OAuthStateRow]
 }
 
-private[auth] case class UserRow(id: String, email: String, oauth_provider: String, oauth_subject: String, time_registered: OffsetDateTime) {
+private[auth] case class UserRow(id: java.util.UUID, email: String, oauth_provider: String, oauth_subject: String, time_registered: OffsetDateTime) {
 
   def toUser: User =
     User(
@@ -32,7 +32,7 @@ private[auth] object UserRow {
   val columns = sql"id, email, auth_provider, auth_subject, time_registered"
 
   val decoder: Decoder[UserRow] =
-    (varchar(64) *: varchar(64) *: varchar(64) *: varchar(64) *: timestamptz).to[UserRow]
+    (uuid *: varchar(64) *: varchar(64) *: varchar(64) *: timestamptz).to[UserRow]
 
   def fromUser(user: User): UserRow =
     UserRow(

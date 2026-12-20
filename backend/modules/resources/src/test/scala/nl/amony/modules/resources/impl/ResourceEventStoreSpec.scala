@@ -71,7 +71,7 @@ class ResourceEventStoreSpec extends AnyWordSpecLike with TestContainerForAll wi
     ResourceInfo(
       bucketId    = bucketId,
       resourceId  = ResourceId(UUID.randomUUID().toString),
-      userId      = UserId("admin"),
+      userId      = UserId.system,
       path        = ResourcePath(path),
       partialHash = "test-hash",
       size        = 42L,

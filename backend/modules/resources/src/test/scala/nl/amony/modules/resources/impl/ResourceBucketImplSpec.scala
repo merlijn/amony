@@ -67,7 +67,7 @@ class ResourceBucketImplSpec extends AnyWordSpecLike with TestContainerForAll wi
         sync               = ScanConfig(
           enabled         = false,
           syncOnStartup   = false,
-          newFilesOwner   = "admin",
+          newFilesOwner   = UserId.system,
           pollInterval    = 60.seconds,
           includePatterns = List("**/*.{mp4,jpg}"),
           excludePatterns = List("**/.*")
@@ -106,7 +106,7 @@ class ResourceBucketImplSpec extends AnyWordSpecLike with TestContainerForAll wi
     ResourceInfo(
       bucketId    = bucketId,
       resourceId  = ResourceId(UUID.randomUUID().toString),
-      userId      = UserId("admin"),
+      userId      = UserId.system,
       path        = ResourcePath(path),
       partialHash = "test-hash",
       size        = 42L,

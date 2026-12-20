@@ -51,7 +51,7 @@ class DatabaseBucketRegistrySpec extends AnyWordSpecLike with TestContainerForAl
         sync               = ScanConfig(
           enabled         = false,
           syncOnStartup   = false,
-          newFilesOwner   = "admin",
+          newFilesOwner   = UserId.system,
           pollInterval    = 60.seconds,
           includePatterns = List("**/*.{mp4,jpg}"),
           excludePatterns = List("**/.*")
@@ -76,7 +76,7 @@ class DatabaseBucketRegistrySpec extends AnyWordSpecLike with TestContainerForAl
     ResourceInfo(
       bucketId    = bucketId,
       resourceId  = ResourceId(UUID.randomUUID().toString),
-      userId      = UserId("admin"),
+      userId      = UserId.system,
       path        = ResourcePath("file.mp4"),
       partialHash = "test-hash",
       size        = 1L

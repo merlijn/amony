@@ -131,7 +131,7 @@ class FederatedLoginService(config: AuthConfig, httpClient: Backend[IO], userDat
       case Some(userRow) => IO.pure(userRow.toUser)
       case None          =>
         val newUser = User(
-          id             = UserId(UUID.randomUUID().toString),
+          id             = UserId.randomUser(),
           email          = email,
           authProvider   = provider.name,
           authSubject    = userInfo.sub,
@@ -156,7 +156,7 @@ class FederatedLoginService(config: AuthConfig, httpClient: Backend[IO], userDat
       user           <- EitherT.liftF(getOrInsertUser(providerConfig, userInfo, email))
       roles           = resolveRoles(providerConfig, userInfoJson)
     yield tokenManager
-      .createAccessAndRefreshTokens(Some(user.id), roles = roles)
+      .createAccessAndRefreshTokens(Some(user.id.toString), roles = roles)
       .copy(providerIdToken = providerIdTokenFor(providerConfig, tokenResponse))
 
   /** The provider ID token is only retained when it will be needed as `id_token_hint` at logout. */

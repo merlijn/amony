@@ -18,7 +18,8 @@ class JwtDecoder(algo: JwtAlgorithmConfig) extends Logging:
       decoded <- algo.decode(token).toEither
       content <- parser.decode[JwtClaims](decoded.content)
       subject <- decoded.subject.toRight(new IllegalStateException("Token subject is missing"))
-    yield Authenticated(UserId(subject), content.roles)
+      userId  <- UserId.parse(subject).left.map(new IllegalArgumentException(_))
+    yield Authenticated(userId, content.roles)
 
 class TokenManager(jwtConfig: JwtConfig) {
 

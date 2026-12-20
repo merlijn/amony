@@ -9,6 +9,7 @@ import fs2.Stream
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpecLike
 
+import nl.amony.modules.auth.api.UserId
 import nl.amony.modules.resources.api.*
 
 class LocalDirectoryStoreSpec extends AnyWordSpecLike with Matchers:
@@ -19,7 +20,7 @@ class LocalDirectoryStoreSpec extends AnyWordSpecLike with Matchers:
       sync               = ScanConfig(
         enabled         = false,
         syncOnStartup   = false,
-        newFilesOwner   = "admin",
+        newFilesOwner   = UserId.system,
         pollInterval    = 60.seconds,
         includePatterns = List("**/*"),
         excludePatterns = Nil

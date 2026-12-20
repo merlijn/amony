@@ -51,7 +51,7 @@ class ResourceDatabaseSpec extends AnyWordSpecLike with TestContainerForAll with
     ResourceInfo(
       bucketId           = BucketId(UUID.randomUUID().toString),
       resourceId         = ResourceId(UUID.randomUUID().toString),
-      userId             = UserId(UUID.randomUUID().toString),
+      userId             = UserId.randomUser(),
       path               = ResourcePath(randomString),
       partialHash        = randomString,
       fullHash           = Some(randomString),
@@ -66,7 +66,7 @@ class ResourceDatabaseSpec extends AnyWordSpecLike with TestContainerForAll with
       thumbnailTimestamp = Some(nextTimestamp)
     )
 
-  def genCollection(parentId: Option[CollectionId] = None, userId: UserId = UserId(UUID.randomUUID().toString)): Collection =
+  def genCollection(parentId: Option[CollectionId] = None, userId: UserId = UserId.randomUser()): Collection =
     Collection(
       id          = CollectionId(UUID.randomUUID()),
       parentId    = parentId,
@@ -110,7 +110,7 @@ class ResourceDatabaseSpec extends AnyWordSpecLike with TestContainerForAll with
     ResourceInfo(
       bucketId    = bucketId,
       resourceId  = ResourceId(UUID.randomUUID().toString),
-      userId      = UserId("admin"),
+      userId      = UserId.system,
       path        = ResourcePath("file.mp4"),
       partialHash = "test-hash",
       size        = 1L

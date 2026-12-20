@@ -14,7 +14,7 @@ import skunk.circe.codec.all.*
 import skunk.codec.all.*
 import skunk.implicits.*
 
-import nl.amony.modules.auth.api.Role
+import nl.amony.modules.auth.api.{Role, UserId}
 import nl.amony.modules.resources.api.{
   BucketError,
   BucketId,
@@ -72,7 +72,7 @@ object BucketRow:
         sync                  = ScanSettings(
           enabled             = local.sync.enabled,
           syncOnStartup       = local.sync.syncOnStartup,
-          newFilesOwner       = local.sync.newFilesOwner,
+          newFilesOwner       = local.sync.newFilesOwner.toString,
           pollIntervalSeconds = local.sync.pollInterval.toSeconds,
           includePatterns     = local.sync.includePatterns,
           excludePatterns     = local.sync.excludePatterns
@@ -96,24 +96,26 @@ object BucketRow:
 
   def toConfig(row: BucketRow): Either[String, ResourceBucketConfig] = row.bucket_type match
     case `localDirectoryType` =>
-      row.settings.as[LocalDirectorySettings].left.map(_.getMessage).map { settings =>
-        ResourceBucketConfig(
-          id                    = row.bucket_id,
-          requiredRole          = row.required_role.map(Role(_)),
-          generatePreviewsOnAdd = settings.generatePreviewsOnAdd,
-          storage               = LocalDirectoryStorageConfig(
-            path               = Path.of(settings.path),
-            sync               = ScanConfig(
-              enabled         = settings.sync.enabled,
-              syncOnStartup   = settings.sync.syncOnStartup,
-              newFilesOwner   = settings.sync.newFilesOwner,
-              pollInterval    = settings.sync.pollIntervalSeconds.seconds,
-              includePatterns = settings.sync.includePatterns,
-              excludePatterns = settings.sync.excludePatterns
-            ),
-            relativeUploadPath = Path.of(settings.relativeUploadPath)
+      row.settings.as[LocalDirectorySettings].left.map(_.getMessage).flatMap { settings =>
+        UserId.fromConfigString(settings.sync.newFilesOwner).map { owner =>
+          ResourceBucketConfig(
+            id                    = row.bucket_id,
+            requiredRole          = row.required_role.map(Role(_)),
+            generatePreviewsOnAdd = settings.generatePreviewsOnAdd,
+            storage               = LocalDirectoryStorageConfig(
+              path               = Path.of(settings.path),
+              sync               = ScanConfig(
+                enabled         = settings.sync.enabled,
+                syncOnStartup   = settings.sync.syncOnStartup,
+                newFilesOwner   = owner,
+                pollInterval    = settings.sync.pollIntervalSeconds.seconds,
+                includePatterns = settings.sync.includePatterns,
+                excludePatterns = settings.sync.excludePatterns
+              ),
+              relativeUploadPath = Path.of(settings.relativeUploadPath)
+            )
           )
-        )
+        }
       }
     case `s3Type`             =>
       for

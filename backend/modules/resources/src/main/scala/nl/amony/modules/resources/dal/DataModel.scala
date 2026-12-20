@@ -16,7 +16,7 @@ val instantCodec: Codec[Instant] = timestamptz.imap(_.toInstant)(_.atOffset(Zone
 case class ResourceRow(
   bucket_id: String,
   resource_id: String,
-  user_id: String,
+  user_id: UUID,
   partial_hash: String,
   full_hash: Option[String]        = None,
   file_key: Option[String]         = None,
@@ -94,7 +94,7 @@ object ResourceRow {
 case class CollectionRow(
   id: UUID,
   parent_id: Option[UUID],
-  user_id: String,
+  user_id: UUID,
   name: String,
   description: Option[String]
 ) derives io.circe.Codec {
@@ -114,7 +114,7 @@ object CollectionRow {
 
   val columns = sql"c.id, c.parent_id, c.user_id, c.name, c.description"
 
-  val codec: Codec[CollectionRow] = (uuid *: uuid.opt *: varchar(64) *: varchar(64) *: varchar.opt).to[CollectionRow]
+  val codec: Codec[CollectionRow] = (uuid *: uuid.opt *: uuid *: varchar(64) *: varchar.opt).to[CollectionRow]
 
   def fromCollection(collection: Collection): CollectionRow =
     CollectionRow(

@@ -24,7 +24,7 @@ class SolrSearchServiceSpec extends AnyWordSpecLike with Matchers {
     ResourceInfo(
       bucketId         = BucketId("media"),
       resourceId       = ResourceId(f"res-$index%04d"),
-      userId           = UserId("user-1"),
+      userId           = UserId.randomUser(),
       path             = ResourcePath(f"videos/clip-$index%04d.mp4"),
       size             = 1000L + index,
       partialHash      = f"hash-$index%04d",

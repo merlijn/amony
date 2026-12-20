@@ -28,7 +28,7 @@ class ResourceJobSpec extends AnyWordSpecLike with Matchers:
         val job: ResourceJob = UploadResource(
           bucketId    = BucketId("media"),
           resourceId  = ResourceId("abc123"),
-          userId      = UserId("admin"),
+          userId      = UserId.system,
           path        = ResourcePath("abc123.mp4"),
           title       = Some("video"),
           partialHash = "ph1_test",
