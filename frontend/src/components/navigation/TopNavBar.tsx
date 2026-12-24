@@ -10,10 +10,9 @@ import {MediaView} from "../../api/Model";
 import {buildUrl, copyParams} from "../../api/Util";
 import './TopNavBar.scss';
 import {AiOutlineSetting} from "react-icons/ai";
-import {CgProfile} from "react-icons/cg";
 import * as Dialog from "@radix-ui/react-dialog";
 import "../common/Dialog.scss";
-import Profile from "../dialogs/Profile";
+import ProfileMenu from "./ProfileMenu";
 import FileUpload from "../dialogs/FileUpload";
 import {BiLogInCircle} from "react-icons/bi";
 import {FiUpload} from "react-icons/fi";
@@ -35,7 +34,6 @@ function TopNavBar(props: NavBarProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState("")
   const [showFilters, setShowFilters] = useState(false)
-  const [showProfile, setShowProfile] = useState(false)
   const [showUpload, setShowUpload] = useState(false)
   const [showLogin, setShowLogin] = useState(false)
   const [identityProviders, setIdentityProviders] = useState<IdentityProviderDto[] | null>(null)
@@ -91,14 +89,6 @@ function TopNavBar(props: NavBarProps) {
 
   return(
     <>
-    <Dialog.Root open={showProfile} onOpenChange={(open) => { if (!open) setShowProfile(false) }}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="dialog-overlay" />
-        <Dialog.Content className="dialog-content">
-          <Profile />
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
     <Dialog.Root open={showUpload} onOpenChange={(open) => { if (!open) setShowUpload(false) }}>
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-overlay" />
@@ -152,7 +142,7 @@ function TopNavBar(props: NavBarProps) {
             </div>
         {
           session.isLoggedIn() ?
-            <CgProfile className = "profile-button" onClick = { () => setShowProfile(!showProfile) }/> :
+            <ProfileMenu /> :
             <BiLogInCircle className = "profile-button" onClick = { handleLoginClick } />
         }
       </div>

@@ -16,4 +16,4 @@ case object Anonymous extends Principal {
   val roles: Set[Role] = Set(Role.Anonymous)
 }
 
-case class Authenticated(userId: UserId, roles: Set[Role], displayName: Option[String] = None) extends Principal
+case class Authenticated(userId: UserId, roles: Set[Role], displayName: Option[String] = None, email: Option[String] = None) extends Principal

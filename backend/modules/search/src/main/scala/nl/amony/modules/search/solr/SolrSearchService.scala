@@ -110,9 +110,9 @@ private[search] class SolrSearchService(config: SolrConfig, solr: SolrClient) ex
       if q.trim.isEmpty then sb.append(s"${FieldNames.path}:*")
       else sb.append(s"(${FieldNames.path}:*$q* OR ${FieldNames.title}:*$q*)")
 
-      if query.includeTags.nonEmpty then
-        val escapedTags = query.includeTags.map(ClientUtils.escapeQueryChars)
-        sb.append(s" AND ${FieldNames.tags}:(${escapedTags.mkString(" OR ")})")
+      query.includeTags.toSeq.sorted.foreach { tag =>
+        sb.append(s" AND ${FieldNames.tags}:${ClientUtils.escapeQueryChars(tag)}")
+      }
 
       if query.excludeBuckets.nonEmpty then
         val escapedBuckets = query.excludeBuckets.map(ClientUtils.escapeQueryChars)

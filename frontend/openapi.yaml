@@ -1705,10 +1705,15 @@ paths:
         example: 12
       - name: tag
         in: query
-        description: An optional tag
+        description: Optional tags; a resource must have all of them
         required: false
         schema:
-          type: string
+          type: array
+          items:
+            type: string
+        example:
+        - cats
+        - dogs
       - name: untagged
         in: query
         description: Only return resources without tags
@@ -2492,6 +2497,8 @@ components:
           items:
             type: string
         displayName:
+          type: string
+        email:
           type: string
     ThumbnailResolutionDto:
       title: ThumbnailResolutionDto

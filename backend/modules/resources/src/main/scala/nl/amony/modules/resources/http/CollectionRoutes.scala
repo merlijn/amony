@@ -65,15 +65,15 @@ private[resources] object CollectionRoutes extends RoutesModule:
 
       securedServerLogic(endpoint = getCollections, requiredPermission = Permission.ManageCollections) { principal => _ =>
         principal match
-          case Authenticated(userId, _, _) =>
+          case Authenticated(userId, _, _, _) =>
             collectionsDal.getCollectionsForUser(userId).map(_.map(toDto)).map(Right(_))
-          case Anonymous                   =>
+          case Anonymous                      =>
             IO.pure(Left(SecurityError.Unauthorized))
       }
 
       securedServerLogicT(endpoint = createCollection, requiredPermission = Permission.ManageCollections) { principal => dto =>
         principal match
-          case Authenticated(userId, _, _) =>
+          case Authenticated(userId, _, _, _) =>
             for
               sanitizedName        <- sanitize(dto.name, 128, _ => true)
               sanitizedDescription <- sanitizeOpt(dto.description, 1280, _ => true)
@@ -88,7 +88,7 @@ private[resources] object CollectionRoutes extends RoutesModule:
                                       )
               _                    <- EitherT.right[SecurityError | NotFoundError | BadRequestError](collectionsDal.insertCollection(collection))
             yield toDto(collection)
-          case Anonymous                   =>
+          case Anonymous                      =>
             EitherT.leftT[IO, CollectionDto](SecurityError.Unauthorized: SecurityError | NotFoundError | BadRequestError)
       }
 
@@ -111,7 +111,7 @@ private[resources] object CollectionRoutes extends RoutesModule:
       securedServerLogic(endpoint = getResourcesInCollection, requiredPermission = Permission.ManageCollections) {
         principal => collectionId =>
           principal match
-            case Authenticated(userId, _, _) =>
+            case Authenticated(userId, _, _, _) =>
               collectionsDal.getCollectionById(collectionId).flatMap {
                 case Some(collection) if collection.userId == userId =>
                   for
@@ -122,7 +122,7 @@ private[resources] object CollectionRoutes extends RoutesModule:
                 case _                                               =>
                   IO.pure(Left(NotFoundError("not_found", "Collection not found")))
               }
-            case Anonymous                   =>
+            case Anonymous                      =>
               IO.pure(Left(NotFoundError("not_found", "Collection not found")))
       }
     }

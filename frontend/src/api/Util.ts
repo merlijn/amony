@@ -137,7 +137,7 @@ export function resourceSelectionToParams(selection: ResourceSelection, offset: 
     offset: offset,
     n: n,
     q: selection.query,
-    tag: selection.untagged ? undefined : selection.tag,
+    tag: selection.untagged ? undefined : (selection.tags?.length ? selection.tags : undefined),
     untagged: selection.untagged || undefined,
     streamable: selection.streamable,
     no_thumbnail: selection.noThumbnail || undefined,

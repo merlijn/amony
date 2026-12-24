@@ -31,7 +31,7 @@ private[search] object SearchRoutes extends RoutesModule:
     minRes: Option[Int],
     maxRes: Option[Int],
     offset: Option[Int],
-    tag: Option[String],
+    tags: List[String],
     untagged: Option[Boolean],
     streamable: Option[Boolean],
     noThumbnail: Option[Boolean],
@@ -49,7 +49,7 @@ private[search] object SearchRoutes extends RoutesModule:
   val minRes      = query[Option[Int]]("min_res").description("The minimum (vertical) resolution").example(Some(720))
   val maxRes      = query[Option[Int]]("max_res").description("The maximum (vertical) resolution").example(Some(1080))
   val offset      = query[Option[Int]]("offset").description("The offset for the search results").example(Some(12))
-  val tag         = query[Option[String]]("tag").description("An optional tag")
+  val tag         = query[List[String]]("tag").description("Optional tags; a resource must have all of them").example(List("cats", "dogs"))
   val untagged    = query[Option[Boolean]]("untagged").description("Only return resources without tags").example(Some(false))
   val streamable  = query[Option[Boolean]]("streamable")
     .description("Only return resources whose container is streamable (true) or not (false)")
@@ -145,7 +145,7 @@ private[search] object SearchRoutes extends RoutesModule:
                 // URL-passed tags are assumed to have owner=user for now.
                 includeTags     =
                   if queryDto.untagged.contains(true) then Set.empty
-                  else queryDto.tag.map(s => sanitize(s, 32, c => c.isLetterOrDigit)).toSet,
+                  else queryDto.tags.map(s => sanitize(s, 32, c => c.isLetterOrDigit)).filter(_.nonEmpty).toSet,
                 excludeBuckets  = excludeBuckets,
                 resolutionRange = ResolutionRange(min = queryDto.minRes, max = queryDto.maxRes),
                 durationRange   = DurationRange(minDuration, maxDuration),

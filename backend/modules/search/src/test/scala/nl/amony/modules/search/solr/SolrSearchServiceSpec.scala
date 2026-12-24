@@ -118,6 +118,19 @@ class SolrSearchServiceSpec extends AnyWordSpecLike with Matchers {
       }
     }
 
+    "filtering on tags" should {
+
+      "require every included tag" in {
+        val query = search.toSolrQuery(Query(n = 1, includeTags = Set("cats", "dogs"))).get(CommonParams.Q)
+
+        query should include("tags_ss:cats AND tags_ss:dogs")
+      }
+
+      "not filter on tags when none are included" in {
+        search.toSolrQuery(Query(n = 1)).get(CommonParams.Q) should not include "tags_ss"
+      }
+    }
+
     "sorting randomly with a seed" should {
 
       "generate a deterministic function query sort clause instead of random_seed" in {

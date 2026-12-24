@@ -99,10 +99,10 @@ case class AuthConfig(
   )
 
   def access(principal: Principal): RoleAccessConfig = principal match
-    case Anonymous                                                    => anonymousAccess
-    case Authenticated(_, roles, _) if roles.contains(Role.Anonymous) => anonymousAccess
-    case Authenticated(_, roles, _) if roles.contains(Role.Admin)     => adminAccess
-    case Authenticated(_, roles, _)                                   => roles.flatMap(accessControl.get).foldLeft(authenticatedAccess)(merge)
+    case Anonymous                                                       => anonymousAccess
+    case Authenticated(_, roles, _, _) if roles.contains(Role.Anonymous) => anonymousAccess
+    case Authenticated(_, roles, _, _) if roles.contains(Role.Admin)     => adminAccess
+    case Authenticated(_, roles, _, _)                                   => roles.flatMap(accessControl.get).foldLeft(authenticatedAccess)(merge)
 
   private def merge(acc: RoleAccessConfig, cfg: RoleAccessConfig): RoleAccessConfig =
     RoleAccessConfig(

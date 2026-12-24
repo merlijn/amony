@@ -133,6 +133,9 @@ const contentTypeOptions: Array<{value: ContentTypeGroup, label: string}> = [
 export const parseContentTypeParam = (param: string): ContentTypeGroup[] =>
   param.split(",").filter((value): value is ContentTypeGroup => contentTypeOptions.some(option => option.value === value))
 
+export const parseTagsParam = (param: string): string[] =>
+  param.split(",").filter(value => value.length > 0)
+
 const defaultPrefs: Prefs = {
   showSidebar: false,
   theme:       "system",
@@ -154,6 +157,7 @@ const defaultPrefs: Prefs = {
 const anonymousSession: SessionInfo = {
   userId: null,
   displayName: null,
+  email: null,
   roles: ["anonymous"],
   isLoggedIn: () => false,
   isAdmin: () => false,
