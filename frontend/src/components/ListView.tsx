@@ -26,6 +26,7 @@ import DeleteResourceDialog from "./dialogs/DeleteResourceDialog";
 import ResourceDetailsDialog from "./dialogs/ResourceDetailsDialog";
 import {usePrefs} from "../api/Prefs";
 import {useListener} from "../api/ReactUtils";
+import {useEventListener} from "./common/EventBus";
 
 type ListProps = {
   selection: ResourceSelection
@@ -352,6 +353,13 @@ const ListView = (props: ListProps) => {
       results: previous.results.filter(r => r.resourceId !== resource.resourceId)
     }))
   }
+
+  useEventListener('resource-updated', (updated) => {
+    setSearchResult(previous => ({
+      ...previous,
+      results: previous.results.map(r => r.resourceId === updated.resourceId ? updated : r)
+    }))
+  })
 
   // useEventListener('resource-deleted', handleResourceDeleted)
 
