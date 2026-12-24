@@ -1,6 +1,6 @@
 import React, {useEffect, useState} from "react";
 import {useLocation, useNavigate} from "react-router-dom";
-import {parseContentTypeParam, parseResolutionParam, parseSortParam, parseThresholdRangeParam} from "../api/Constants";
+import {parseContentTypeParam, parseResolutionParam, parseSortParam, parseTagsParam, parseThresholdRangeParam} from "../api/Constants";
 import {MediaView, ResourceSelection} from "../api/Model";
 import {useListener, useStateNeq} from "../api/ReactUtils";
 import GridView from "../components/GridView";
@@ -34,7 +34,7 @@ const Main = () => {
       return {
         query: urlParams.get("q") || undefined,
         playlist: urlParams.get("playlist") || undefined,
-        tag: untagged ? undefined : urlParams.get("tag") || undefined,
+        tags: untagged ? undefined : parseTagsParam(urlParams.get("tag") || ""),
         untagged: untagged || undefined,
         streamable: urlParams.get("streamable")?.toLowerCase() === "false" ? false : undefined,
         noThumbnail: urlParams.get("no_thumbnail")?.toLowerCase() === "true" || undefined,

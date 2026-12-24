@@ -10,7 +10,7 @@ export type ContentTypeGroup = 'image' | 'video' | 'other'
 export type ResourceSelection = {
   query?: string
   playlist?: string
-  tag?: string
+  tags?: string[]
   untagged?: boolean
   streamable?: boolean
   noThumbnail?: boolean
