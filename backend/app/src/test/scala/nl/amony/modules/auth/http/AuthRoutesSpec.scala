@@ -133,14 +133,16 @@ class AuthRoutesSpec extends AnyWordSpecLike with Matchers with MockitoSugar {
     "processing session requests" should {
 
       val userToken =
-        new TokenManager(authConfig.jwt).createAccessAndRefreshTokens(Some(testUserId.toString), Set(Role.Authenticated)).accessToken
+        new TokenManager(authConfig.jwt)
+          .createAccessAndRefreshTokens(Some(testUserId.toString), Set(Role.Authenticated), email = Some("test@example.com"))
+          .accessToken
 
       "return the current session for a valid access token" in new EndpointFixture(authRoutes, AuthRoutes.sessionEndpoint) {
         val response = request(path = "/api/auth/session").cookie("access_token", userToken).sendUnsafeSync()
 
         response.code shouldBe StatusCode.Ok
         decode[SessionResponse](response.body.getOrElse(fail("expected a response body"))) shouldBe
-          Right(SessionResponse(Some(testUserId), Set(Role.Authenticated), None))
+          Right(SessionResponse(Some(testUserId), Set(Role.Authenticated), None, Some("test@example.com")))
       }
 
       "reject requests without an access token" in new EndpointFixture(authRoutes, AuthRoutes.sessionEndpoint) {
@@ -161,7 +163,7 @@ class AuthRoutesSpec extends AnyWordSpecLike with Matchers with MockitoSugar {
 
         response.code shouldBe StatusCode.Ok
         decode[SessionResponse](response.body.getOrElse(fail("expected a response body"))) shouldBe
-          Right(SessionResponse(None, Set(Role.Anonymous), None))
+          Right(SessionResponse(None, Set(Role.Anonymous), None, None))
         response.header("Set-Cookie") shouldBe None
       }
 
@@ -173,7 +175,7 @@ class AuthRoutesSpec extends AnyWordSpecLike with Matchers with MockitoSugar {
 
         response.code shouldBe StatusCode.Ok
         decode[SessionResponse](response.body.getOrElse(fail("expected a response body"))) shouldBe
-          Right(SessionResponse(Some(testUserId), Set(Role.Authenticated), None))
+          Right(SessionResponse(Some(testUserId), Set(Role.Authenticated), None, None))
         response.header("Set-Cookie").isDefined shouldBe true
       }
 
@@ -184,7 +186,7 @@ class AuthRoutesSpec extends AnyWordSpecLike with Matchers with MockitoSugar {
 
         response.code shouldBe StatusCode.Ok
         decode[SessionResponse](response.body.getOrElse(fail("expected a response body"))) shouldBe
-          Right(SessionResponse(Some(testUserId), Set(Role.Authenticated), None))
+          Right(SessionResponse(Some(testUserId), Set(Role.Authenticated), None, None))
       }
     }
   }

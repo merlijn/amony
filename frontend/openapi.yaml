@@ -2493,6 +2493,8 @@ components:
             type: string
         displayName:
           type: string
+        email:
+          type: string
     ThumbnailResolutionDto:
       title: ThumbnailResolutionDto
       type: object
