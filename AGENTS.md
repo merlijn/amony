@@ -61,7 +61,7 @@ npx prettier --write --prose-wrap always --print-width 120 "**/*.md"
 ## Git
 
 - Commit messages should be a single sentence of 72 characters maximum, followed by a blank line and this trailer:
-  Co-authored-by: opencode-agent[bot] <219766164+opencode-agent[bot]@users.noreply.github.com>
+  Co-authored-by: mvi-oc-agent[bot] <371133143+mvi-oc-agent[bot]@users.noreply.github.com>
 - Use conventional commit style
 - PR titles should also follow conventional commit style, single sentence, max 72 characters
 - Do NOT push on the main branch, unless explicitly asked
