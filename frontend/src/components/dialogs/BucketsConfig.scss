@@ -92,14 +92,12 @@
     font-size: 14px;
   }
 
-  input[type="text"], input[type="password"], select, textarea {
-    width: 100%;
+  .text-field--full-width, .text-area--full-width, select {
     min-width: 260px;
   }
 
-  textarea {
-    font-family: monospace;
-    resize: vertical;
+  select {
+    width: 100%;
   }
 
   input[type="number"] {

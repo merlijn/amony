@@ -4,6 +4,7 @@ import * as RadixDialog from "@radix-ui/react-dialog"
 import "../common/Dialog.scss"
 import "./BulkUpdateTagsDialog.scss"
 import DialogContainer from "../common/DialogWindow";
+import TextField from "../common/TextField";
 
 type BulkUpdateTagsProps = {
   selectedResources: ResourceDto[]
@@ -192,9 +193,8 @@ const BulkUpdateTagsDialog = ({selectedResources, visible, onUpdate, onHide}: Bu
                 </div>
 
                 <div className="bulk-tag-new">
-                  <input
+                  <TextField
                     className="bulk-tag-input"
-                    type="text"
                     placeholder="Add tag"
                     value={newTag}
                     onChange={event => setNewTag(event.target.value)}

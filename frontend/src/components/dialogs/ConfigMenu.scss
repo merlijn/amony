@@ -10,7 +10,7 @@
     @extend .hover-pointer;
   }
 
-  input {
+  input[type="range"] {
     @extend .hover-pointer;
   }
 

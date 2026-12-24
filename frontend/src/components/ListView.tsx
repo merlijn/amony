@@ -19,6 +19,7 @@ import {
   UserMetaDto
 } from "../api/generated";
 import LazyImage from "./common/LazyImage";
+import TextField from "./common/TextField";
 import {useAppConfig} from "../api/ConfigContext";
 import {thumbnailUrl} from "../api/ResourceUrls";
 import BulkUpdateTagsDialog from "./dialogs/BulkUpdateTagsDialog";
@@ -571,10 +572,10 @@ const TitleCell = ({ mediaResource, ...elementProps }: TitleCellProps ) => {
         { (!editTitle && session.isAdmin()) &&
             <FiEdit onClick = { (e) => { e.stopPropagation(); setEditTitle(true); } } className="edit-title" /> }
         { editTitle && 
-          <input 
+          <TextField
             ref        = { inputRef } 
+            size       = "compact"
             className  = "edit-title-input"
-            type       = "text" 
             value      = { title } 
             onClick    = { (e) => e.stopPropagation() }
             onBlur     = { () => { setEditTitle(false) } }
