@@ -22,6 +22,7 @@ function App() {
         .then((sessionResponse) => ({
           userId: sessionResponse.userId ?? null,
           displayName: sessionResponse.displayName ?? null,
+          email: sessionResponse.email ?? null,
           roles: sessionResponse.roles,
           isLoggedIn: () => sessionResponse.roles.includes("authenticated"),
           isAdmin: () => sessionResponse.roles.includes("admin")
