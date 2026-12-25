@@ -92,14 +92,17 @@
     font-size: 14px;
   }
 
-  input[type="text"], input[type="password"], select, textarea {
+  .info-table {
     width: 100%;
-    min-width: 260px;
+
+    .info-label {
+      width: 240px;
+      min-width: 240px;
+    }
   }
 
-  textarea {
-    font-family: monospace;
-    resize: vertical;
+  .text-field--full-width, .text-area--full-width, .select-field-wrapper--full-width {
+    min-width: 260px;
   }
 
   input[type="number"] {

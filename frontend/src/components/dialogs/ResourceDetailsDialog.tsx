@@ -5,6 +5,8 @@ import * as Tabs from "@radix-ui/react-tabs"
 import "../common/Dialog.scss"
 import DialogWindow from "../common/DialogWindow"
 import InfoTable, {InfoRow} from "../common/InfoTable"
+import TextField from "../forms/TextField"
+import TextArea from "../forms/TextArea"
 import TagsBar from "../common/TagsBar"
 import {useEventBus} from "../common/EventBus"
 import {SessionContext} from "../../api/Constants"
@@ -102,9 +104,8 @@ const ResourceDetailsDialog = ({resource, visible, onHide}: ResourceDetailsDialo
     <InfoTable className="resource-details">
       <InfoRow label="Title">
         {session.isAdmin() ? (
-          <input
-            type="text"
-            className="resource-details-input"
+          <TextField
+            fullWidth
             value={title}
             maxLength={128}
             disabled={isSaving}
@@ -115,8 +116,8 @@ const ResourceDetailsDialog = ({resource, visible, onHide}: ResourceDetailsDialo
       </InfoRow>
       <InfoRow label="Description">
         {session.isAdmin() ? (
-          <textarea
-            className="resource-details-input"
+          <TextArea
+            fullWidth
             value={description}
             rows={3}
             maxLength={1280}

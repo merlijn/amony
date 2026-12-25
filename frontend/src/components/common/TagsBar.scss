@@ -16,6 +16,7 @@
   height: 24px;
   position: absolute;
   right: 0px;
+  @include hover-highlight(var(--bg-active));
 }
 
 .new-tag {

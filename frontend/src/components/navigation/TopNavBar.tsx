@@ -18,6 +18,7 @@ import {BiLogInCircle} from "react-icons/bi";
 import {FiUpload} from "react-icons/fi";
 import FilterDropDown from "./FilterDropdown";
 import LoginDialog from "../dialogs/LoginDialog";
+import TextField from "../forms/TextField";
 import { getIdentityProviders } from "../../api/generated";
 import { IdentityProviderDto } from "../../api/generated/model";
 
@@ -114,14 +115,12 @@ function TopNavBar(props: NavBarProps) {
               <div className = "nav-search-input-container">
                 <GoSearch className="search-icon" />
                 <FilterDropDown onToggleFilter = { (v) => setShowFilters(v) } />
-                <input 
-                  ref         = { inputRef } 
-                  style       = { showFilters ? { borderBottom: "none", borderBottomLeftRadius: 0, borderBottomRightRadius: 0, paddingBottom: 3 } : { } }
-                  key         = "nav-search-input" 
-                  className   = "nav-search-input" 
-                  placeholder = "Search" 
-                  type        = "text" 
-                  value       = { query } 
+                <TextField
+                  ref         = { inputRef }
+                  key         = "nav-search-input"
+                  className   = { `nav-search-input${showFilters ? " nav-search-input--filters-open" : ""}` }
+                  placeholder = "Search"
+                  value       = { query }
                   onChange    = { queryChanged } />
                 { query !== "" && <MdClose onClick = { clearQuery } className = "nav-search-clear-input" /> }
               </div>

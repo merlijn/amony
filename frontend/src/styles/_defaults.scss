@@ -11,30 +11,6 @@ body {
 
 // -- Common elements
 
-.text-input {
-  outline: none;
-  border-radius: var(--space-1);
-  border: 1px solid var(--border-primary);
-  background-color: var(--bg-primary);
-  color: var(--text-primary);
-  &:focus {
-    border-color: var(--border-focus);
-    outline: solid var(--focus-ring);
-  }
-}
-
-input[type="text"] {
-  @extend .text-input;
-}
-
-input[type="password"] {
-  @extend .text-input;
-}
-
-textarea {
-  @extend .text-input;
-}
-
 .info-table {
   border-collapse: collapse;
 
