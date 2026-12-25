@@ -144,14 +144,11 @@ $header-height: 44px;
       }
     }
 
-    .list-header-select {
-      @extend .list-header, .hover-pointer;
-      text-align: center;
-      vertical-align: middle;
-    }
-
     .list-header-thumbnail {
       @extend .list-header;
+      cursor: default;
+      text-align: center;
+      vertical-align: middle;
     }
 
     .list-header-title {
@@ -222,30 +219,52 @@ $header-height: 44px;
         display: flex;
       }
 
-      .list-select {
-        @extend .list-cell;
-        cursor: pointer;
-        text-align: center;
-        vertical-align: middle;
-        &:hover {
-          background-color: var(--bg-active);
-          border-radius: 50%;
-        }
-        input {
-          pointer-events: none;
-          align-content: center;
-        }
-      }
-
       .list-thumbnail {
         @extend .list-cell;
-        padding-right: 0;
-        .list-thumbnail-img {
-          @extend .hover-pointer;
+        padding: 0 var(--space-2);
+        text-align: center;
+
+        .list-thumbnail-wrapper {
+          position: relative;
+          display: inline-flex;
           align-items: center;
+          justify-content: center;
           vertical-align: middle;
           width: 54px;
           height: 36px;
+
+          .list-thumbnail-img {
+            @extend .hover-pointer;
+            display: block;
+            width: 54px;
+            height: 36px;
+          }
+
+          .list-thumbnail-select-overlay {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background-color: var(--media-overlay-scrim);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 120ms ease;
+
+            input[type="checkbox"] {
+              margin: 0;
+              pointer-events: none;
+            }
+          }
+
+          &--selectable:hover .list-thumbnail-select-overlay {
+            opacity: 0.7;
+          }
+
+          &--selected .list-thumbnail-select-overlay,
+          &--selected:hover .list-thumbnail-select-overlay {
+            opacity: 1;
+          }
         }
       }
 

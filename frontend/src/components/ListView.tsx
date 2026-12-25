@@ -20,6 +20,7 @@ import {
 } from "../api/generated";
 import LazyImage from "./common/LazyImage";
 import TextField from "./forms/TextField";
+import ChoiceOption from "./forms/ChoiceOption";
 import {useAppConfig} from "../api/ConfigContext";
 import {thumbnailUrl} from "../api/ResourceUrls";
 import BulkUpdateTagsDialog from "./dialogs/BulkUpdateTagsDialog";
@@ -368,8 +369,15 @@ const ListView = (props: ListProps) => {
 
   const headers =
     <tr key="row-header" className="list-row">
-      { session.isAdmin() && <th className="list-header-select"><input type="checkbox" checked={allSelected} onChange={(event) => toggleAll(event.target.checked)} /></th> }
-      <th className="list-header-thumbnail"></th>
+      <th className="list-header-thumbnail">
+        { session.isAdmin() && (
+          <ChoiceOption
+            type="checkbox"
+            checked={allSelected}
+            onChange={() => toggleAll(!allSelected)}
+          />
+        ) }
+      </th>
       <th className="list-header-title"><span>Title</span>
         <FaSort className="column-sort-icon" onClick={() => toggleSort("title")}/>
       </th>
@@ -388,8 +396,14 @@ const ListView = (props: ListProps) => {
 
   const actionBar =
     <tr key="row-header" className="list-row">
-      <th className = "list-header-select"><input type="checkbox" checked={allSelected} onChange={(event) => toggleAll(event.target.checked)} /></th>
-      <th className = "list-header-actionbar last-column" colSpan={6}>
+      <th className="list-header-thumbnail">
+        <ChoiceOption
+          type="checkbox"
+          checked={allSelected}
+          onChange={() => toggleAll(!allSelected)}
+        />
+      </th>
+      <th className = "list-header-actionbar last-column" colSpan={5}>
         <FaHashtag className= "action-bar-item" title="Update tags" onClick = { openBulkTagModal } />
         <MdDelete className = "action-bar-item" />
       </th>
@@ -397,7 +411,6 @@ const ListView = (props: ListProps) => {
 
   const colGroup =
     <colgroup key="row-column-width-spacer" style ={ {height: 0 } }>
-      { session.isAdmin() && <col style = { {width: 36 } }></col> }
       <col style={{width: 62}}></col>
       <col style={{width: "60%"}}></col>
       <col style={{width: "30%"}}></col>
@@ -431,6 +444,7 @@ const ListView = (props: ListProps) => {
       {/*<tr key="row-spacer" style = { { height : 4 } } />*/}
         {
           searchResult.results.map((resource, index) => {
+            const isSelected = selectedItems.indexOf(index) > -1
             return (
               <tr
                 key={`row-${resource.resourceId}`}
@@ -438,15 +452,25 @@ const ListView = (props: ListProps) => {
                 onClick={() => handleDefaultAction(resource)}
                 onMouseEnter={(e) => showPreview(resource, e.currentTarget)}
               >
-                {
-                  session.isAdmin() &&
-                    <td key="select" className="list-select" onClick={(e) => { e.stopPropagation(); toggle(index) }}>
-                        <input type="checkbox" checked={selectedItems.indexOf(index) > -1}/>
-                    </td>
-                }
-                <td key="thumbnail" className="list-thumbnail" style = { { paddingLeft: session.isAdmin() ? 0 : 2}}>
-
-                  <ListThumbnail resource={resource} />
+                <td
+                  key="thumbnail"
+                  className="list-thumbnail"
+                  onClick={session.isAdmin() ? (e) => { e.stopPropagation(); toggle(index) } : undefined}
+                >
+                  <div
+                    className={[
+                      "list-thumbnail-wrapper",
+                      session.isAdmin() && "list-thumbnail-wrapper--selectable",
+                      isSelected && "list-thumbnail-wrapper--selected",
+                    ].filter(Boolean).join(" ")}
+                  >
+                    <ListThumbnail resource={resource} />
+                    {session.isAdmin() && (
+                      <div className="list-thumbnail-select-overlay" aria-hidden="true">
+                        <input type="checkbox" checked={isSelected} readOnly tabIndex={-1} />
+                      </div>
+                    )}
+                  </div>
                 </td>
 
                 <TitleCell mediaResource={resource} />
