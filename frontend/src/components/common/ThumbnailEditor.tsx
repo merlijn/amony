@@ -1,4 +1,6 @@
 import React, {useEffect, useState} from "react";
+import {createPortal} from "react-dom";
+import {MdPhotoCamera} from "react-icons/md";
 import {usePlayer} from "@videojs/react/video";
 import {getResourceById, ResourceDto, updateThumbnailTimestamp} from "../../api/generated";
 import {useAppConfig} from "../../api/ConfigContext";
@@ -13,15 +15,55 @@ interface ThumbnailEditorProps {
   onResourceUpdated: (resource: ResourceDto) => void;
 }
 
-const ThumbnailEditor = ({resource, player, onResourceUpdated}: ThumbnailEditorProps) => {
+interface ThumbnailPreviewProps {
+  resource: ResourceDto;
+  onClose: () => void;
+}
 
-  const [expanded, setExpanded] = useState(false);
-  const [saving, setSaving] = useState(false);
+const ThumbnailPreview = ({resource, onClose}: ThumbnailPreviewProps) => {
   const [isHovering, setIsHovering] = useState(false);
   const config = useAppConfig();
   const {ref: previewRef, width: previewWidthPx} = useResizeObserver<HTMLDivElement>();
   const thumbnail = previewWidthPx !== undefined ? thumbnailUrl(resource, config, previewWidthPx) : undefined;
+  const aspectRatioCss = { aspectRatio: `${resource.contentMeta.width} / ${resource.contentMeta.height}` };
+
+  return (
+    <div
+      className = "thumbnail-editor-preview-container expanded"
+      onMouseEnter = { () => setIsHovering(true) }
+      onMouseLeave = { () => setIsHovering(false) }
+    >
+      <div ref = { previewRef } style = { aspectRatioCss } className= "thumbnail-editor-preview expanded" onClick={onClose}>
+        {thumbnail && (
+          <img
+            src={thumbnail}
+            alt="thumbnail"
+            className="thumbnail-editor-img"
+          />
+        )}
+        { isHovering && previewWidthPx !== undefined && (
+          <FragmentsPlayer
+            className  = "thumbnail-editor-video"
+            fragments  = { resource.clips }
+            boxWidthPx = { previewWidthPx }
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+const ThumbnailEditor = ({resource, player, onResourceUpdated}: ThumbnailEditorProps) => {
+
+  const [expanded, setExpanded] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [controlsTarget, setControlsTarget] = useState<Element | null>(null);
   const requestControlsLock = usePlayer((state) => state.requestControlsLock);
+
+  useEffect(() => {
+    const skin = player.current?.closest(".video-skin");
+    setControlsTarget(skin?.querySelector(".video-controls-primary") ?? null);
+  }, [player, resource.resourceId]);
 
   // Keep the player controls pinned while the thumbnail editor is open.
   useEffect(() => {
@@ -29,7 +71,7 @@ const ThumbnailEditor = ({resource, player, onResourceUpdated}: ThumbnailEditorP
     return requestControlsLock();
   }, [expanded, requestControlsLock]);
 
-  const onThumbnailClick = () => {
+  const toggleExpanded = () => {
     if (!expanded) {
       if (player.current) {
         if (resource.thumbnailTimestamp !== undefined) {
@@ -72,10 +114,21 @@ const ThumbnailEditor = ({resource, player, onResourceUpdated}: ThumbnailEditorP
 
   const fps = resource.contentMeta.fps;
 
-  const aspectRatioCss = { aspectRatio: `${resource.contentMeta.width} / ${resource.contentMeta.height}` }
-
   return (
     <>
+      {controlsTarget && createPortal(
+        <button
+          type="button"
+          className="media-button"
+          aria-label="Edit thumbnail"
+          aria-expanded={expanded}
+          title="Edit thumbnail"
+          onClick={toggleExpanded}
+        >
+          <MdPhotoCamera className="media-button-icon" />
+        </button>,
+        controlsTarget
+      )}
       <div className={`thumbnail-editor-controls ${expanded ? "thumbnail-editor-controls-visible" : ""}`}>
         <button className="te-btn" onClick={() => forwards(-1)}>-1s</button>
         <button className="te-btn" onClick={() => forwards(-0.1)}>-.1s</button>
@@ -88,26 +141,7 @@ const ThumbnailEditor = ({resource, player, onResourceUpdated}: ThumbnailEditorP
         <button className="te-btn" onClick={() => forwards(1)}>+1s</button>
         <button className="te-btn te-btn-close" onClick={onClose}>✕</button>
       </div>
-      <div 
-        className = {`thumbnail-editor-preview-container ${expanded ? "expanded" : "collapsed"}`}
-        onMouseEnter = { () => expanded && setIsHovering(true) }
-        onMouseLeave = { () => setIsHovering(false) }
-      >
-        <div ref = { previewRef } style = { aspectRatioCss } className= { `thumbnail-editor-preview ${expanded ? "expanded" : "collapsed"}` } onClick={onThumbnailClick}>
-          <img
-            src={thumbnail}
-            alt="thumbnail"
-            className={`thumbnail-editor-img`}
-          />
-          { expanded && isHovering && previewWidthPx !== undefined && (
-            <FragmentsPlayer
-              className  = "thumbnail-editor-video"
-              fragments  = { resource.clips }
-              boxWidthPx = { previewWidthPx }
-            />
-          )}
-        </div>
-      </div>
+      {expanded && <ThumbnailPreview resource={resource} onClose={onClose} />}
     </>
   );
 }
