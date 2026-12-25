@@ -1,5 +1,6 @@
 .text-field,
-.text-area {
+.text-area,
+.select-field {
   font: inherit;
   font-size: 0.9rem;
   line-height: 1.4;
@@ -31,10 +32,51 @@
   resize: vertical;
 }
 
+.select-field-wrapper {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+
+  &--full-width {
+    display: flex;
+    width: 100%;
+  }
+
+  .select-field {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 100%;
+    padding-right: var(--space-10);
+    cursor: pointer;
+
+    &:disabled {
+      cursor: not-allowed;
+    }
+
+    &:disabled + .select-field-chevron {
+      opacity: 0.6;
+    }
+  }
+
+  .select-field-chevron {
+    position: absolute;
+    right: var(--space-3);
+    pointer-events: none;
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
 .text-field--compact,
-.text-area--compact {
+.text-area--compact,
+.select-field--compact {
   padding: var(--space-2) var(--space-3);
   font-size: inherit;
+}
+
+.select-field-wrapper .select-field--compact {
+  padding-right: var(--space-9);
 }
 
 .text-field--mono,
@@ -43,7 +85,8 @@
 }
 
 .text-field--invalid,
-.text-area--invalid {
+.text-area--invalid,
+.select-field--invalid {
   border-color: var(--danger-border);
 
   &:focus {

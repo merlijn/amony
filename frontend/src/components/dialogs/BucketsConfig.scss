@@ -92,12 +92,17 @@
     font-size: 14px;
   }
 
-  .text-field--full-width, .text-area--full-width, select {
-    min-width: 260px;
+  .info-table {
+    width: 100%;
+
+    .info-label {
+      width: 240px;
+      min-width: 240px;
+    }
   }
 
-  select {
-    width: 100%;
+  .text-field--full-width, .text-area--full-width, .select-field-wrapper--full-width {
+    min-width: 260px;
   }
 
   input[type="number"] {

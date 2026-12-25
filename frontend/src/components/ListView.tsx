@@ -19,7 +19,7 @@ import {
   UserMetaDto
 } from "../api/generated";
 import LazyImage from "./common/LazyImage";
-import TextField from "./common/TextField";
+import TextField from "./forms/TextField";
 import {useAppConfig} from "../api/ConfigContext";
 import {thumbnailUrl} from "../api/ResourceUrls";
 import BulkUpdateTagsDialog from "./dialogs/BulkUpdateTagsDialog";

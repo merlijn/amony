@@ -4,7 +4,7 @@ import * as RadixDialog from "@radix-ui/react-dialog"
 import "../common/Dialog.scss"
 import "./BulkUpdateTagsDialog.scss"
 import DialogContainer from "../common/DialogWindow";
-import TextField from "../common/TextField";
+import TextField from "../forms/TextField";
 
 type BulkUpdateTagsProps = {
   selectedResources: ResourceDto[]

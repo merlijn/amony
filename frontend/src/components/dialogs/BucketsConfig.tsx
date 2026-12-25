@@ -18,10 +18,11 @@ import {
   S3StorageDto,
 } from "../../api/generated";
 import InfoTable, {InfoRow} from "../common/InfoTable";
-import ChoiceOption from "../common/ChoiceOption";
+import ChoiceOption from "../forms/ChoiceOption";
 import DialogWindow from "../common/DialogWindow";
-import TextField from "../common/TextField";
-import TextArea from "../common/TextArea";
+import TextField from "../forms/TextField";
+import TextArea from "../forms/TextArea";
+import Select from "../forms/Select";
 import "../common/Dialog.scss";
 import "./BucketsConfig.scss";
 
@@ -355,14 +356,15 @@ const BucketForm = ({mode, initial, onCancel, onSaved}: BucketFormProps) => {
           />
         </InfoRow>
         <InfoRow label="Storage type">
-          <select
+          <Select
+            fullWidth
             value={storageType}
             disabled={mode === "edit"}
             onChange={(e) => setStorageType(e.target.value as StorageType)}
           >
             <option value="LocalDirectory">Local directory</option>
             <option value="S3">S3 / Object storage</option>
-          </select>
+          </Select>
         </InfoRow>
         <InfoRow label="Required role">
           <TextField
@@ -393,9 +395,9 @@ const BucketForm = ({mode, initial, onCancel, onSaved}: BucketFormProps) => {
             </InfoRow>
           </InfoTable>
 
-          <div className="bucket-form-section">Scanning</div>
+          <div className="bucket-form-section">Syncing</div>
           <InfoTable className="config-form">
-            <InfoRow label="Scan on startup">
+            <InfoRow label="Sync on startup">
               <ChoiceOption type="checkbox" checked={local.sync.syncOnStartup} onChange={() => updateSync({syncOnStartup: !local.sync.syncOnStartup})} />
             </InfoRow>
             <InfoRow label="Watch for changes">

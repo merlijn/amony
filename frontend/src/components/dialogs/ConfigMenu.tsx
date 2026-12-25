@@ -5,7 +5,8 @@ import './ConfigMenu.scss';
 import {GridAspectRatio, GridOrientation, GridPrefs, ListViewDefaultAction, ThemeSetting, usePrefs} from "../../api/Prefs";
 import {useTheme} from "../../ThemeContext";
 import * as Tabs from "@radix-ui/react-tabs";
-import ChoiceOption from "../common/ChoiceOption";
+import ChoiceOption from "../forms/ChoiceOption";
+import Select from "../forms/Select";
 
 const ConfigMenu = () => {
 
@@ -88,7 +89,7 @@ const ConfigMenu = () => {
 
               <InfoRow label="Grid aspect ratio">
                 <div className="aspect-ratio-select">
-                  <select
+                  <Select
                     name="aspect-ratio"
                     value={gridAspectRatio}
                     onChange={(e) => {
@@ -98,7 +99,7 @@ const ConfigMenu = () => {
                     {aspectRatioOptions.map((option) => (
                       <option key={option.value} value={option.value} label={option.label} />
                     ))}
-                  </select>
+                  </Select>
                   <div className="orientation-select">
                     {orientationOptions.map((option) => (
                       <ChoiceOption
@@ -152,7 +153,7 @@ const ConfigMenu = () => {
           <Tabs.Content className="tab-content" value="listview">
             <InfoTable className="config-form">
               <InfoRow label="Default row action">
-                <select
+                <Select
                   name="list-view-default-action"
                   value={listViewPrefs.defaultAction}
                   onChange={(e) => {
@@ -161,7 +162,7 @@ const ConfigMenu = () => {
                 >
                   <option value="view" label="Play / view" />
                   <option value="show-info" label="Show info" />
-                </select>
+                </Select>
               </InfoRow>
 
               <InfoRow label="Show preview on hover (Space)">

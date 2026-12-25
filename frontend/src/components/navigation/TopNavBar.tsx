@@ -18,7 +18,7 @@ import {BiLogInCircle} from "react-icons/bi";
 import {FiUpload} from "react-icons/fi";
 import FilterDropDown from "./FilterDropdown";
 import LoginDialog from "../dialogs/LoginDialog";
-import TextField from "../common/TextField";
+import TextField from "../forms/TextField";
 import { getIdentityProviders } from "../../api/generated";
 import { IdentityProviderDto } from "../../api/generated/model";
 
