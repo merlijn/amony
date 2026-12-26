@@ -29,9 +29,8 @@ class SolrSearchServiceSpec extends AnyWordSpecLike with Matchers {
       size             = 1000L + index,
       partialHash      = f"hash-$index%04d",
       contentMeta      = ContentMeta.indexed(
-        properties  = Some(VideoProperties(1920, 1080, 30.0f, 60, Some("h264"))),
-        contentType = Some("video/mp4"),
-        streamable  = Some(true)
+        mediaProperties = Some(VideoProperties(1920, 1080, 30.0f, 60, Some("h264"), streamable = Some(true))),
+        contentType     = Some("video/mp4")
       ),
       timeAdded        = Some(timeAdded),
       timeLastModified = Some(timeAdded),

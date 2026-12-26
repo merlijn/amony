@@ -25,7 +25,7 @@ class ResourceBucketImpl(
   topic: MessageTopic[ResourceEvent],
   ops: ResourceOperations,
   store: ResourceStore,
-  events: ResourceEventStore,
+  events: ResourceEventProcessor,
   jobBus: JobBus[ResourceJob],
   jobTimeout: FiniteDuration = 5.minutes
 ) extends ResourceBucketConsumer,
@@ -126,8 +126,11 @@ class ResourceBucketImpl(
     (store.delete(StoreKey.Resource(targetPath)).attempt >> db.deleteStagedUpload(id, targetPath).attempt).void
 
   private def normalizeIfNeeded(localFile: Path, decoded: String, meta: ContentMeta): IO[Boolean] =
-    val container = meta.contentType
-      .filter(_ => meta.streamable.contains(false))
+    val streamable = meta.mediaProperties match
+      case Some(video: VideoProperties) => video.streamable
+      case _                            => None
+    val container  = meta.contentType
+      .filter(_ => streamable.contains(false))
       .flatMap(VideoContainer.fromContentType)
     container match
       case None            => IO.pure(false)
@@ -140,6 +143,18 @@ class ResourceBucketImpl(
             logger.warn(s"Failed to remux uploaded file '$decoded', storing the original file", error)
             IO.pure(false)
         }
+
+  private def ensureReadableVideo(meta: ContentMeta, fileName: String): EitherT[IO, UploadError, Unit] =
+    val isVideo      = meta.contentType.exists(_.startsWith("video/"))
+    val hasVideoMeta = meta.mediaProperties.exists {
+      case _: VideoProperties => true
+      case _                  => false
+    }
+    EitherT.cond[IO](
+      !isVideo || hasVideoMeta,
+      (),
+      UploadError.InvalidContent(s"Uploaded video '$fileName' could not be read")
+    )
 
   private def stageLocalFile(
     userId: UserId,
@@ -157,9 +172,11 @@ class ResourceBucketImpl(
       size      <- EitherT.liftF(IO.blocking(JFiles.size(localFile)))
       _         <- EitherT.cond[IO](size > 0, (), storageError("Uploaded file is empty"))
       meta      <- ops.contentMeta(location).leftMap(e => storageError(e.message))
+      _         <- ensureReadableVideo(meta, validatedFilename)
       remuxed   <- EitherT.liftF(normalizeIfNeeded(localFile, validatedFilename, meta))
       hash      <- ops.contentPartialHash(location).leftMap(e => storageError(e.message))
       finalMeta <- if remuxed then ops.contentMeta(location).leftMap(e => storageError(e.message)) else EitherT.pure[IO, UploadError](meta)
+      _         <- ensureReadableVideo(finalMeta, validatedFilename)
       _         <- EitherT.liftF(db.insertStagedUpload(id, targetPath))
       _         <- store.put(StoreKey.Resource(targetPath), finalMeta.contentType, Files[IO].readAll(Fs2Path.fromNioPath(localFile)))
                      .leftMap(storageError)
@@ -264,7 +281,12 @@ class ResourceBucketImpl(
                        partialHash      = partialHash,
                        fileKey          = stored.fileKey,
                        timeLastModified = Some(stored.timeLastModified),
-                       contentMeta      = current.contentMeta.copy(streamable = Some(true))
+                       contentMeta      = current.contentMeta.copy(
+                         mediaProperties = current.contentMeta.mediaProperties.map {
+                           case video: VideoProperties => video.copy(streamable = Some(true))
+                           case other                  => other
+                         }
+                       )
                      )
           _       <- EitherT.liftF {
                        db.transact { s =>
@@ -383,11 +405,6 @@ class ResourceBucketImpl(
       OptionT(db.updateThumbnailTimestamp(id, resourceId, timestamp))
         .semiflatMap(updated => topic.publish(s, ResourceThumbnailUpdated(timestamp, updated)))
         .value.void
-
-  override def importBackup(resources: fs2.Stream[IO, ResourceInfo]): IO[Unit] =
-    db.truncateTables() >> resources.map(r => r.copy(resourceId = config.generateId(), title = None))
-      .evalMap(resource => IO(logger.info(s"Inserting resource: ${resource.resourceId}")) >> db.insertResource(resource)).compile.drain
-
 }
 
 object ResourceBucketImpl:

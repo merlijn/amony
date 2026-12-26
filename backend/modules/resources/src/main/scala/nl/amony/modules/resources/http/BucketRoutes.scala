@@ -260,20 +260,6 @@ private[resources] object BucketRoutes extends RoutesModule, Logging:
       .securityIn(securityInput)
       .errorOut(actionErrorOutput))
 
-  private val exportBucket =
-    register(endpoint.name("adminExportBucket").tag("buckets").description("Export all resources in a bucket")
-      .get.in("api" / "buckets" / path[BucketId]("bucketId") / "export")
-      .securityIn(securityInput)
-      .out(streamBody(Fs2Streams[IO])(summon[Schema[ResourceDto]], NdJson))
-      .errorOut(actionErrorOutput))
-
-  private val importBucket =
-    register(endpoint.name("adminImportBucket").tag("buckets").description("Import all resources in a bucket")
-      .post.in("api" / "buckets" / path[BucketId]("bucketId") / "import")
-      .in(streamBody(Fs2Streams[IO])(summon[Schema[ResourceDto]], NdJson))
-      .securityIn(securityInput)
-      .errorOut(actionErrorOutput))
-
   private def notFound(bucketId: BucketId): NotFoundError =
     NotFoundError("bucket_not_found", s"Bucket '$bucketId' not found")
 
@@ -415,30 +401,4 @@ private[resources] object BucketRoutes extends RoutesModule, Logging:
           )
         }
       }
-
-      securedServerLogicT(endpoint = exportBucket, requiredPermission = Permission.ManageBuckets) { _ => bucketId =>
-        withBucket(bucketId) { bucket =>
-          EitherT.liftF(IO(logger.info(s"Exporting resources in bucket '$bucketId'"))).map { _ =>
-            bucket.getAllResources
-              .map(resource => summon[io.circe.Codec[ResourceDto]].apply(toDto(resource)).noSpaces).intersperse("\n")
-              .through(fs2.text.utf8.encode[IO])
-          }
-        }
-      }
-
-      securedServerLogicT(endpoint = importBucket, requiredPermission = Permission.ManageBuckets)(_ =>
-        (bucketId, stream) =>
-          withBucket(bucketId) { bucket =>
-            val resources: fs2.Stream[IO, ResourceInfo] = stream.through(fs2.text.utf8.decode[IO]).through(fs2.text.lines)
-              .map(line => io.circe.parser.decode[ResourceDto](line).map(_.toDomain())).flatMap {
-                case Right(resource) => fs2.Stream.emit(resource)
-                case Left(error)     => fs2.Stream.raiseError[IO](error)
-              }
-
-            EitherT.liftF(
-              IO(logger.info(s"Importing resources into bucket '$bucketId'")) >>
-                bucket.importBackup(resources)
-            )
-          }
-      )
     }

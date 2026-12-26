@@ -100,6 +100,7 @@ private[resources] object ResourceRoutes extends RoutesModule, Logging:
     def mapUploadError(uploadError: UploadError): IO[BadRequestError] =
       uploadError match
         case UploadError.InvalidFileName(message) => IO.pure(BadRequestError("invalid_file_name", message))
+        case UploadError.InvalidContent(message)  => IO.pure(BadRequestError("invalid_content", message))
         case UploadError.StorageError(message)    => IO.raiseError(new RuntimeException(message))
 
     routes[IO] {

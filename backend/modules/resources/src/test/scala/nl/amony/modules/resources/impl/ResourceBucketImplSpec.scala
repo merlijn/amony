@@ -98,7 +98,7 @@ class ResourceBucketImplSpec extends AnyWordSpecLike with TestContainerForAll wi
   ): ResourceBucketImpl =
     val topic      = recordingTopic(published)
     val store      = LocalDirectoryStore(config.storage.asInstanceOf[LocalDirectoryStorageConfig])
-    val events     = DatabaseResourceEventStore(BucketId(config.id), db, topic)
+    val events     = ResourceEventProcessor(BucketId(config.id), db, topic)
     val operations = ops.getOrElse(mock[ResourceOperations](RETURNS_DEFAULTS))
     ResourceBucketImpl(config, 2, db, topic, operations, store, events, mock[JobBus[ResourceJob]](RETURNS_DEFAULTS))
 
@@ -263,7 +263,7 @@ class ResourceBucketImplSpec extends AnyWordSpecLike with TestContainerForAll wi
         mock[MessageTopic[ResourceEvent]](RETURNS_DEFAULTS),
         ops,
         store,
-        mock[ResourceEventStore](RETURNS_DEFAULTS),
+        mock[ResourceEventProcessor](RETURNS_DEFAULTS),
         mock[JobBus[ResourceJob]](RETURNS_DEFAULTS)
       )
 
@@ -314,6 +314,34 @@ class ResourceBucketImplSpec extends AnyWordSpecLike with TestContainerForAll wi
         test.timeout(5.seconds)
       }.unsafeRunSync()
     }
+    "reject an upload when video metadata cannot be read" in {
+      val ops   = mock[ResourceOperations](RETURNS_DEFAULTS)
+      val db    = mock[ResourceDatabase](RETURNS_DEFAULTS)
+      val store = mock[ResourceStore](RETURNS_DEFAULTS)
+      ops.contentMeta(any[ContentLocation]) returns EitherT.pure[IO, ContentUnreadable](ContentMeta(contentType = Some("video/mp4")))
+      store.pathForUpload(any[ResourceId], any[String]) returns ResourcePath("broken.mp4")
+      store.delete(any[StoreKey]) returns IO.unit
+      db.deleteStagedUpload(any[BucketId], any[ResourcePath])(using any[Option[Session[IO]]]) returns IO.unit
+
+      val config = localConfig(s"bucket-${UUID.randomUUID()}", Files.createTempDirectory("amony-bucket-spec"))
+      val bucket = ResourceBucketImpl(
+        config,
+        1,
+        db,
+        mock[MessageTopic[ResourceEvent]](RETURNS_DEFAULTS),
+        ops,
+        store,
+        mock[ResourceEventProcessor](RETURNS_DEFAULTS),
+        mock[JobBus[ResourceJob]](RETURNS_DEFAULTS)
+      )
+
+      val result = bucket
+        .uploadResource(UserId.system, "broken.mp4", Stream.emits("not a video".getBytes).covary[IO])
+        .unsafeRunSync()
+
+      result shouldBe Left(UploadError.InvalidContent("Uploaded video 'broken.mp4' could not be read"))
+    }
+
     "clean up expired staged uploads from storage and database" in withContainers { container =>
       Database.makePool(dbConfig(container)).use { pool =>
         val dir       = Files.createTempDirectory("amony-bucket-spec")

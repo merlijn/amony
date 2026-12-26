@@ -9,15 +9,11 @@ import nl.amony.modules.resources.dal.ResourceDatabase
 import nl.amony.platform.messagebus.MessageTopic
 
 /** Applies resource events to the database and the event topic. */
-trait ResourceEventStore:
-  def processEvent(event: ResourceEvent): IO[Unit]
-
-final class DatabaseResourceEventStore(
+final class ResourceEventProcessor(
   bucketId: BucketId,
   db: ResourceDatabase,
   topic: MessageTopic[ResourceEvent]
-) extends ResourceEventStore,
-      Logging:
+) extends Logging:
 
   private def applyEventToDb(event: ResourceEvent)(using Option[Session[IO]]): IO[Unit] = event match {
     case ResourceAdded(resource)                                   => db.insertResource(resource)
@@ -33,6 +29,6 @@ final class DatabaseResourceEventStore(
     case _                                                         => IO.unit
   }
 
-  override def processEvent(event: ResourceEvent): IO[Unit] =
+  def processEvent(event: ResourceEvent): IO[Unit] =
     db.transact(s => applyEventToDb(event) >> topic.publish(s, event)) >>
       IO(logger.info(s"[$bucketId] $event"))

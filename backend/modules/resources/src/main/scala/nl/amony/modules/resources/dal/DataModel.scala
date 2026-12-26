@@ -9,7 +9,18 @@ import skunk.codec.all.{int4, timestamptz, uuid, varchar}
 import skunk.implicits.sql
 
 import nl.amony.modules.auth.api.UserId
-import nl.amony.modules.resources.api.{BucketId, Collection, CollectionId, ContentMeta, ResourceId, ResourceInfo, ResourcePath, Tag, ToolScan}
+import nl.amony.modules.resources.api.{
+  BucketId,
+  Collection,
+  CollectionId,
+  ContentMeta,
+  ResourceId,
+  ResourceInfo,
+  ResourcePath,
+  Tag,
+  ToolScan,
+  VideoProperties
+}
 
 val instantCodec: Codec[Instant] = timestamptz.imap(_.toInstant)(_.atOffset(ZoneOffset.UTC))
 
@@ -35,14 +46,18 @@ case class ResourceRow(
 ) derives io.circe.Codec {
 
   def toResource(tags: Set[Tag]): ResourceInfo = {
-    val contentMeta =
+    val baseContentMeta =
       (for
         toolName <- content_meta_tool_name
         text     <- content_meta_tool_data
         toolData <- parser.parse(text).toOption.orElse(Some(Json.fromString(text)))
       yield ContentMeta.scanned(ToolScan(toolName, toolData)))
         .getOrElse(ContentMeta.empty)
-        .copy(contentType = content_type, streamable = streamable)
+        .copy(contentType = content_type)
+    val contentMeta     = baseContentMeta.copy(mediaProperties = baseContentMeta.mediaProperties.map {
+      case video: VideoProperties => video.copy(streamable = streamable)
+      case other                  => other
+    })
 
     ResourceInfo(
       bucketId           = BucketId(bucket_id),
@@ -87,7 +102,7 @@ object ResourceRow {
     title                  = resource.title,
     description            = resource.description,
     thumbnail_timestamp    = resource.thumbnailTimestamp,
-    streamable             = resource.contentMeta.streamable
+    streamable             = resource.streamable
   )
 }
 

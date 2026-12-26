@@ -28,11 +28,11 @@ import nl.amony.modules.resources.api.{
 import nl.amony.modules.resources.dal.{BucketsDal, ResourceDatabase}
 import nl.amony.modules.resources.http.{BucketRoutes, CollectionRoutes, ResourceContentRoutes, ResourceRoutes}
 import nl.amony.modules.resources.impl.{
-  DatabaseResourceEventStore,
-  FileOperations,
   LocalDirectoryStore,
   LocalDirectorySyncer,
   ResourceBucketImpl,
+  ResourceEventProcessor,
+  ResourceOperations,
   ResourceProcessor,
   S3ResourceStore
 }
@@ -95,7 +95,7 @@ object ResourceModule:
         case localStorage: LocalDirectoryStorageConfig =>
           Resource.eval(IO {
             val store     = LocalDirectoryStore(localStorage)
-            val ops       = new FileOperations(
+            val ops       = new ResourceOperations(
               config.parallelFactor,
               thumbFormats,
               thumbResolutions,
@@ -103,7 +103,7 @@ object ResourceModule:
               processLimiter,
               store
             )
-            val events    = DatabaseResourceEventStore(BucketId(bucketConfig.id), resourceDatabase, eventTopic)
+            val events    = ResourceEventProcessor(BucketId(bucketConfig.id), resourceDatabase, eventTopic)
             val syncer    = LocalDirectorySyncer(bucketConfig, localStorage, config.parallelFactor, resourceDatabase, ops, events)
             val bucket    = ResourceBucketImpl(
               bucketConfig,
@@ -121,7 +121,7 @@ object ResourceModule:
 
         case s3Storage: S3StorageConfig =>
           S3ResourceStore.resource(s3Storage).map { store =>
-            val ops    = new FileOperations(
+            val ops    = new ResourceOperations(
               config.parallelFactor,
               thumbFormats,
               thumbResolutions,
@@ -129,7 +129,7 @@ object ResourceModule:
               processLimiter,
               store
             )
-            val events = DatabaseResourceEventStore(BucketId(bucketConfig.id), resourceDatabase, eventTopic)
+            val events = ResourceEventProcessor(BucketId(bucketConfig.id), resourceDatabase, eventTopic)
             val bucket = ResourceBucketImpl(
               bucketConfig,
               config.parallelFactor,

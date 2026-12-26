@@ -10,10 +10,9 @@ import nl.amony.platform.subprocess.magick.MagickImageMeta
 case class ToolScan(toolName: String, toolData: Json) derives io.circe.Codec
 
 case class ContentMeta(
-  contentType: Option[String]           = None,
-  streamable: Option[Boolean]           = None,
-  properties: Option[ContentProperties] = None,
-  toolScan: Option[ToolScan]            = None
+  contentType: Option[String]              = None,
+  mediaProperties: Option[MediaProperties] = None,
+  toolScan: Option[ToolScan]               = None
 ) derives io.circe.Codec {
 
   /** A changed content type replaces the old scan; otherwise a failed scan keeps the properties already known. */
@@ -21,10 +20,15 @@ case class ContentMeta(
     if fresh.contentType != contentType then fresh
     else
       copy(
-        streamable = fresh.streamable.orElse(streamable),
-        properties = if fresh.toolScan.isDefined then fresh.properties else properties,
-        toolScan   = if fresh.toolScan.isDefined then fresh.toolScan else toolScan
+        mediaProperties = if fresh.toolScan.isDefined then preserveStreamable(fresh.mediaProperties) else mediaProperties,
+        toolScan        = if fresh.toolScan.isDefined then fresh.toolScan else toolScan
       )
+
+  private def preserveStreamable(fresh: Option[MediaProperties]): Option[MediaProperties] =
+    (mediaProperties, fresh) match
+      case (Some(existing: VideoProperties), Some(updated: VideoProperties)) if updated.streamable.isEmpty =>
+        Some(updated.copy(streamable = existing.streamable))
+      case _                                                                                               => fresh
 }
 
 object ContentMeta:
@@ -33,16 +37,15 @@ object ContentMeta:
 
   /** Metadata from a fresh scan of the resource, keeping the raw tool output even when its properties cannot be parsed. */
   def scanned(toolScan: ToolScan): ContentMeta =
-    ContentMeta(properties = ContentProperties.from(toolScan).toOption, toolScan = Some(toolScan))
+    ContentMeta(mediaProperties = MediaProperties.from(toolScan).toOption, toolScan = Some(toolScan))
 
   /** Metadata projected from the search index, which does not store the raw tool output. */
   def indexed(
-    properties: Option[ContentProperties],
-    contentType: Option[String] = None,
-    streamable: Option[Boolean] = None
-  ): ContentMeta = ContentMeta(contentType = contentType, streamable = streamable, properties = properties)
+    mediaProperties: Option[MediaProperties],
+    contentType: Option[String] = None
+  ): ContentMeta = ContentMeta(contentType = contentType, mediaProperties = mediaProperties)
 
-sealed trait ContentProperties derives io.circe.Codec
+sealed trait MediaProperties derives io.circe.Codec
 
 case class VideoProperties(
   width: Int,
@@ -51,15 +54,17 @@ case class VideoProperties(
   durationInMillis: Int,
   codec: Option[String]           = None,
   /** Set when the video uses non-square pixels, so output must be scaled to an explicit size. */
-  pixelAspectRatio: Option[Float] = None
-) extends ContentProperties derives io.circe.Codec
+  pixelAspectRatio: Option[Float] = None,
+  /** Whether the video index is at the start of the file, allowing progressive playback. */
+  streamable: Option[Boolean]     = None
+) extends MediaProperties derives io.circe.Codec
 
-case class ImageProperties(width: Int, height: Int, metaData: Map[String, String] = Map.empty) extends ContentProperties
+case class ImageProperties(width: Int, height: Int, metaData: Map[String, String] = Map.empty) extends MediaProperties
     derives io.circe.Codec
 
-object ContentProperties:
+object MediaProperties:
 
-  def from(toolScan: ToolScan): Try[ContentProperties] = toolScan.toolName match {
+  def from(toolScan: ToolScan): Try[MediaProperties] = toolScan.toolName match {
     case s if s.startsWith("ffprobe/") =>
       for
         decoded <- toolScan.toolData.as[FFProbeOutput].toTry

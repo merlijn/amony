@@ -6,6 +6,7 @@ import nl.amony.modules.auth.api.{Role, UserId}
 
 enum UploadError:
   case InvalidFileName(message: String)
+  case InvalidContent(message: String)
   case StorageError(message: String)
 
 enum ResourceJobError:
@@ -55,6 +56,8 @@ trait ResourceBucket {
    */
   def getOrCreate(resourceId: ResourceId, operation: ResourceOperation): IO[Option[ResourceContent]]
 
+  def fixStreamability(resourceId: ResourceId): IO[Either[ResourceJobError, Unit]]
+
   /**
    * Performs an operation on a resource and returns the resulting content, using already-loaded metadata so no extra
    * lookup is needed.
@@ -66,10 +69,6 @@ trait ResourceBucket {
   def reScanAllMetadata(): IO[Unit]
 
   def reComputePartialHashes(): IO[Unit]
-
-  def importBackup(resources: fs2.Stream[IO, ResourceInfo]): IO[Unit]
-
-  def fixStreamability(resourceId: ResourceId): IO[Either[ResourceJobError, Unit]]
 
   def uploadResource(userId: UserId, fileName: String, source: fs2.Stream[IO, Byte]): IO[Either[UploadError, ResourceInfo]]
 

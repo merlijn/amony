@@ -38,7 +38,7 @@ final class LocalDirectorySyncer(
   parallelFactor: Int,
   db: ResourceDatabase,
   ops: ResourceOperations,
-  events: ResourceEventStore
+  events: ResourceEventProcessor
 ) extends ResourceDiscovery:
 
   private val logger             = scribe.Logger("LocalResourceSyncer")
@@ -118,7 +118,7 @@ final class LocalDirectorySyncer(
       ops.contentMeta(ContentLocation.Resource(relativizePath(f.path))).foldF(
         e => IO(logger.error(s"Skipping content-changed event, failed to read ${f.path}", e.cause)).as(Option.empty[ResourceInfo]),
         fresh =>
-          val durationInMillis   = fresh.properties.collect { case video: VideoProperties => video.durationInMillis }
+          val durationInMillis   = fresh.mediaProperties.collect { case video: VideoProperties => video.durationInMillis }
           // a pinned thumbnail timestamp beyond the new duration would yield broken previews
           val thumbnailTimestamp = existing.thumbnailTimestamp.filter(ts => durationInMillis.forall(ts <= _))
           val contentMeta        = existing.contentMeta.updatedWith(fresh)

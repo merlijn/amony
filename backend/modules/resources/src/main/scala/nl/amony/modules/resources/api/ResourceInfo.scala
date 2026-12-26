@@ -22,9 +22,11 @@ case class ResourceInfo(
 
   def contentType: Option[String] = contentMeta.contentType
 
-  def streamable: Option[Boolean] = contentMeta.streamable
+  def streamable: Option[Boolean] = contentMeta.mediaProperties match
+    case Some(video: VideoProperties) => video.streamable
+    case _                            => None
 
-  def basicContentProperties: Option[ContentProperties] = contentMeta.properties
+  def basicContentProperties: Option[MediaProperties] = contentMeta.mediaProperties
 
   def userLabels: Set[String] = tags.collect { case Tag(owner, label) if owner == TagOwner.User => label }
 
