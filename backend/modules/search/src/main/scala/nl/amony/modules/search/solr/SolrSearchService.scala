@@ -57,14 +57,14 @@ private[search] class SolrSearchService(config: SolrConfig, solr: SolrClient) ex
         case _       => None
       }
 
-    val contentProperties: Option[ContentProperties] = resourceType match {
+    val mediaProperties: Option[MediaProperties] = resourceType match {
 
       case "image" => Some(ImageProperties(width, height))
       case "video" =>
         val duration = document.getFieldValue(FieldNames.duration).asInstanceOf[Int]
         val fps      = document.getFieldValue(FieldNames.fps).asInstanceOf[Float]
         val codec    = Option(document.getFieldValue(FieldNames.videoCodec)).map(_.asInstanceOf[String])
-        Some(VideoProperties(width, height, fps, duration, codec, None))
+        Some(VideoProperties(width, height, fps, duration, codec, None, streamable))
       case _       => None
     }
 
@@ -76,7 +76,7 @@ private[search] class SolrSearchService(config: SolrConfig, solr: SolrClient) ex
       size               = size,
       partialHash        = partialHash,
       fileKey            = fileKey,
-      contentMeta        = ContentMeta.indexed(contentProperties, contentType, streamable),
+      contentMeta        = ContentMeta.indexed(mediaProperties, contentType),
       timeAdded          = timeAdded,
       timeLastModified   = lastModified,
       title              = title,

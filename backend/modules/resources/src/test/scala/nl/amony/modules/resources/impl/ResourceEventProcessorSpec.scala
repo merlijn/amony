@@ -23,7 +23,7 @@ import nl.amony.modules.resources.dal.ResourceDatabase
 import nl.amony.platform.database.{Database, DatabaseConfig}
 import nl.amony.platform.messagebus.MessageTopic
 
-class ResourceEventStoreSpec extends AnyWordSpecLike with TestContainerForAll with Matchers:
+class ResourceEventProcessorSpec extends AnyWordSpecLike with TestContainerForAll with Matchers:
 
   override val containerDef: GenericContainer.Def[GenericContainer] =
     GenericContainer.Def(
@@ -78,7 +78,7 @@ class ResourceEventStoreSpec extends AnyWordSpecLike with TestContainerForAll wi
       timeAdded   = Some(1000L)
     )
 
-  "DatabaseResourceEventStore" when {
+  "ResourceEventProcessor" when {
 
     "processing a moved and modified event" should {
 
@@ -88,7 +88,7 @@ class ResourceEventStoreSpec extends AnyWordSpecLike with TestContainerForAll wi
           val bucketId  = BucketId(s"bucket-${UUID.randomUUID()}")
           val published = new AtomicReference(List.empty[ResourceEvent])
           val db        = ResourceDatabase(pool)
-          val events    = DatabaseResourceEventStore(bucketId, db, recordingTopic(published))
+          val events    = ResourceEventProcessor(bucketId, db, recordingTopic(published))
           val res       = newResource(bucketId, "old.mp4")
           val updated   = res.copy(path = ResourcePath("new.mp4"))
           val event     = ResourceMovedAndModified(res.resourceId, ResourcePath("old.mp4"), ResourcePath("new.mp4"), updated)
