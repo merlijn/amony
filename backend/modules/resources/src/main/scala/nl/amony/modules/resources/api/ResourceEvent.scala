@@ -30,6 +30,10 @@ case class ResourceUserMetaUpdated(
   override def bucketId: BucketId = resource.bucketId
   override def messageKey: String = s"${resource.bucketId}:${resource.resourceId}"
 
+case class ResourceVisibilityUpdated(resource: ResourceInfo, previousVisibility: Visibility) extends ResourceEvent derives io.circe.Codec:
+  override def bucketId: BucketId = resource.bucketId
+  override def messageKey: String = s"${resource.bucketId}:${resource.resourceId}"
+
 case class ResourceFileMetaChanged(
   bucketId: BucketId,
   resourceId: ResourceId,

@@ -212,13 +212,14 @@ private[resources] class ResourceDatabase(pool: Resource[IO, Session[IO]]) exten
     bucketId: BucketId,
     resourceIds: List[ResourceId],
     visibility: Visibility
-  )(using maybeSession: Option[Session[IO]] = None): IO[List[ResourceInfo]] =
+  )(using maybeSession: Option[Session[IO]] = None): IO[List[(ResourceInfo, ResourceInfo)]] =
     useTransaction: s =>
       for
-        _       <- s.prepare(Queries.resources.updateVisibilityBulk(resourceIds.size))
-                     .flatMap(_.execute((visibility.wire, bucketId, resourceIds.map(_.toString))))
-        updated <- resourceIds.traverse(id => getResourceById(bucketId, id))
-      yield updated.flatten
+        previous <- resourceIds.traverse(id => getResourceById(bucketId, id)).map(_.flatten)
+        _        <- s.prepare(Queries.resources.updateVisibilityBulk(resourceIds.size))
+                      .flatMap(_.execute((visibility.wire, bucketId, resourceIds.map(_.toString))))
+        updated  <- resourceIds.traverse(id => getResourceById(bucketId, id)).map(_.flatten)
+      yield previous.flatMap(p => updated.find(_.resourceId == p.resourceId).map(u => (p, u)))
 
   def updateResourceTags(
     bucketId: BucketId,

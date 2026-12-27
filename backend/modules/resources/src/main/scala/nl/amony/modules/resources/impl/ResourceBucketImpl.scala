@@ -401,14 +401,16 @@ class ResourceBucketImpl(
         // User-supplied labels always carry the user owner; other owners are preserved.
         updated         <- OptionT(db.updateUserMeta(id, resourceId, title, description, TagOwner.User, tags, visibility))
         _               <- OptionT.liftF(
-                             topic.publish(
+                             topic.publishAll(
                                s,
-                               ResourceUserMetaUpdated(
+                               List(ResourceUserMetaUpdated(
                                  resource           = updated,
                                  updatedDescription = description,
                                  updatedTitle       = title,
                                  tagsAdded          = tagsAdded,
                                  tagsRemoved        = tagsRemoved
+                               )) ++ Option.when(updated.visibility != existing.visibility)(
+                                 ResourceVisibilityUpdated(updated, existing.visibility)
                                )
                              )
                            )
@@ -443,7 +445,10 @@ class ResourceBucketImpl(
       db.transact: s =>
         for
           updated <- db.updateVisibilityBulk(id, batch, visibility)
-          events   = updated.map(resource => ResourceUserMetaUpdated(resource, None, None, Set.empty, Set.empty))
+          events   = updated.collect {
+                       case (previous, resource) if previous.visibility != resource.visibility =>
+                         ResourceVisibilityUpdated(resource, previous.visibility)
+                     }
           _       <- topic.publishAll(s, events)
         yield ()
 
