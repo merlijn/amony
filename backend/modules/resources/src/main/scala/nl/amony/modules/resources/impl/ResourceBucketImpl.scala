@@ -186,7 +186,7 @@ class ResourceBucketImpl(
     localFile: Path,
     source: fs2.Stream[IO, Byte]
   ): EitherT[IO, UploadError, UploadResource] =
-    val location                     = ContentLocation.LocalFile(localFile)
+    val location                     = ContentLocation.LocalFile(localFile, Some(validatedFilename))
     def storageError(detail: String) = UploadError.StorageError(s"Failed to store upload '$validatedFilename': $detail")
     for
       _         <- EitherT.liftF(source.through(Files[IO].writeAll(Fs2Path.fromNioPath(localFile))).compile.drain)

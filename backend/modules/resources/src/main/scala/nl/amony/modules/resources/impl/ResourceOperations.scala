@@ -24,11 +24,11 @@ import nl.amony.platform.subprocess.{ProcessLimiter, ProcessRunner, ProcessSetti
 /** Where content to operate on lives: a resource in the bucket or a local scratch file. */
 enum ContentLocation:
   case Resource(path: ResourcePath)
-  case LocalFile(path: Path)
+  case LocalFile(path: Path, fileName: Option[String] = None)
 
   def display: String = this match
-    case Resource(path)  => path
-    case LocalFile(path) => path.getFileName.toString
+    case Resource(path)            => path
+    case LocalFile(path, fileName) => fileName.getOrElse(path.getFileName.toString)
 
 /** Result of remuxing a resource for progressive streaming: its target path and updated partial hash. */
 final case class RemuxResult(targetPath: ResourcePath, partialHash: String)
@@ -65,7 +65,7 @@ final class ResourceOperations(
     Resource.make(IO.blocking(Files.createTempFile(prefix, suffix)))(path => IO.blocking(Files.deleteIfExists(path)).void)
 
   private def mediaSourceOf(location: ContentLocation): EitherT[IO, ContentUnreadable, MediaSource] = location match
-    case ContentLocation.Resource(path)  =>
+    case ContentLocation.Resource(path)     =>
       for
         _      <- EitherT.fromEither[IO](
                     ResourcePath.fromString(path).left.map(message => ContentUnreadable(location, new IllegalArgumentException(message)))
@@ -75,7 +75,7 @@ final class ResourceOperations(
                     ContentUnreadable(location, new NoSuchFileException(path))
                   )
       yield source
-    case ContentLocation.LocalFile(path) => EitherT.pure[IO, ContentUnreadable](MediaSource.LocalFile(path))
+    case ContentLocation.LocalFile(path, _) => EitherT.pure[IO, ContentUnreadable](MediaSource.LocalFile(path))
 
   private def localPathOf(location: ContentLocation): EitherT[IO, ContentUnreadable, Path] =
     mediaSourceOf(location).flatMap {
@@ -88,7 +88,8 @@ final class ResourceOperations(
 
   private def contentTypeFor(location: ContentLocation, source: MediaSource): EitherT[IO, ContentUnreadable, String] =
     val detect = source match
-      case MediaSource.LocalFile(path) => IO.blocking(tika.detect(path))
+      case MediaSource.LocalFile(path) =>
+        IO.blocking(Using.resource(Files.newInputStream(path))(stream => tika.detect(stream, location.display)))
       case MediaSource.RemoteUrl(uri)  =>
         IO.blocking(Using.resource(uri.toURL.openStream())(stream => tika.detect(stream, location.display)))
     EitherT(detect.attempt.map(_.left.map(ContentUnreadable(location, _))))

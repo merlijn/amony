@@ -55,6 +55,19 @@ class ResourceOperationsSpec extends AnyWordSpecLike with Matchers:
 
   "ResourceOperations" when {
 
+    "scanning content metadata" should {
+
+      "detect the content type of an extensionless local file from its original name" in {
+        val dir   = Files.createTempDirectory("amony-ops-spec")
+        val local = Files.createTempFile("amony-upload-", "")
+        Files.write(local, Array[Byte](0x1a, 0x45, 0xdf.toByte, 0xa3.toByte))
+
+        val meta = ops(dir).contentMeta(ContentLocation.LocalFile(local, Some("clip.mkv"))).value.unsafeRunSync()
+
+        meta.map(_.contentType) shouldBe Right(Some("video/x-matroska"))
+      }
+    }
+
     "deriving a resource" should {
 
       "return an error when the source file is gone" in {
