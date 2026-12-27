@@ -1,0 +1,31 @@
+@use '../../App' as *;
+
+.bulk-visibility-modal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 360px;
+
+  h2 {
+    margin: 0;
+  }
+
+  p {
+    margin: 0;
+    color: var(--text-muted);
+  }
+}
+
+.bulk-visibility-error {
+  color: var(--danger-text);
+  font-size: 14px;
+}
+
+.bulk-visibility-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-6);
+}
+
+// Button styling comes from the shared .button-primary / .button-secondary
+// classes in App.scss.

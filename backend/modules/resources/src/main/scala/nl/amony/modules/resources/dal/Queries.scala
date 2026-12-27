@@ -260,6 +260,11 @@ private[dal] object Queries extends Logging {
     val updateVisibility: Command[(String, String, String)] =
       sql"update resources set visibility = $varchar where bucket_id = $varchar and resource_id = $varchar".command
 
+    def updateVisibilityBulk(resourceIdSize: Int): Command[(String, String, List[String])] = sql"""
+      update resources set visibility = $varchar
+      where bucket_id = $varchar and resource_id in (${varchar.list(resourceIdSize)})
+    """.command
+
     val bucketCount: Query[String, Long] = sql"select count(*) from resources where bucket_id = $varchar".query(int8)
   }
 

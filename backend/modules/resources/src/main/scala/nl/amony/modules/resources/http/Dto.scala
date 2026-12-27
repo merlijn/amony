@@ -26,6 +26,8 @@ case class UserMetaDto(
 
 case class BulkTagsUpdateDto(ids: List[String], tagsToRemove: List[String], tagsToAdd: List[String]) derives Codec, sttp.tapir.Schema
 
+case class BulkVisibilityUpdateDto(ids: List[String], visibility: String) derives Codec, sttp.tapir.Schema
+
 case class ResourceMetaDto(width: Int, height: Int, fps: Float, duration: Long, codec: Option[String], streamable: Option[Boolean] = None)
     derives Codec, sttp.tapir.Schema
 

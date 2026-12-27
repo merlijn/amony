@@ -415,10 +415,10 @@ class ResourceBucketImpl(
       yield ()).value.void
 
   /** Maximum resources updated in a single transaction: atomic per batch without holding locks for the whole selection. */
-  private val tagBulkBatchSize = 100
+  private val bulkBatchSize = 100
 
   override def updateResourceTags(resourceIds: Set[ResourceId], tagsToAdd: Set[Tag], tagsToRemove: Set[Tag]): IO[Unit] =
-    resourceIds.toList.grouped(tagBulkBatchSize).toList.traverse_ : batch =>
+    resourceIds.toList.grouped(bulkBatchSize).toList.traverse_ : batch =>
       db.transact: s =>
         for
           updated <- batch.flatTraverse(resourceId => db.updateResourceTags(id, resourceId, tagsToAdd, tagsToRemove).map(_.toList))
@@ -431,6 +431,15 @@ class ResourceBucketImpl(
                          tagsRemoved        = tagsToRemove
                        )
                      }
+          _       <- topic.publishAll(s, events)
+        yield ()
+
+  override def updateVisibility(resourceIds: Set[ResourceId], visibility: Visibility): IO[Unit] =
+    resourceIds.toList.grouped(bulkBatchSize).toList.traverse_ : batch =>
+      db.transact: s =>
+        for
+          updated <- db.updateVisibilityBulk(id, batch, visibility)
+          events   = updated.map(resource => ResourceUserMetaUpdated(resource, None, None, Set.empty, Set.empty))
           _       <- topic.publishAll(s, events)
         yield ()
 

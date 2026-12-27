@@ -208,6 +208,18 @@ private[resources] class ResourceDatabase(pool: Resource[IO, Session[IO]]) exten
         _        <- OptionT.liftF(updateTagsForOwner(s, bucketId, resourceId, owner, tagLabels))
       yield updated).value
 
+  def updateVisibilityBulk(
+    bucketId: BucketId,
+    resourceIds: List[ResourceId],
+    visibility: Visibility
+  )(using maybeSession: Option[Session[IO]] = None): IO[List[ResourceInfo]] =
+    useTransaction: s =>
+      for
+        _       <- s.prepare(Queries.resources.updateVisibilityBulk(resourceIds.size))
+                     .flatMap(_.execute((visibility.wire, bucketId, resourceIds.map(_.toString))))
+        updated <- resourceIds.traverse(id => getResourceById(bucketId, id))
+      yield updated.flatten
+
   def updateResourceTags(
     bucketId: BucketId,
     resourceId: ResourceId,

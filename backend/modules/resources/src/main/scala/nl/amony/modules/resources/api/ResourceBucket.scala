@@ -53,6 +53,8 @@ trait ResourceBucket {
    */
   def updateResourceTags(resourceIds: Set[ResourceId], tagsToAdd: Set[Tag], tagsToRemove: Set[Tag]): IO[Unit]
 
+  def updateVisibility(resourceIds: Set[ResourceId], visibility: Visibility): IO[Unit]
+
   def updateThumbnailTimestamp(resourceId: ResourceId, timestamp: Int): IO[Unit]
 
   def deleteResource(resourceId: ResourceId): IO[Unit]

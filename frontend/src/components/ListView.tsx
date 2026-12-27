@@ -8,7 +8,7 @@ import InfiniteScroll from "./common/InfiniteScroll"
 import {SessionContext, useSortParam} from "../api/Constants"
 import {useNavigate} from "react-router-dom"
 import TagsBar from "./common/TagsBar"
-import {MdDelete, MdMovieEdit} from "react-icons/md";
+import {MdDelete, MdMovieEdit, MdVisibility} from "react-icons/md";
 import {FaHashtag} from "react-icons/fa6";
 import {
   findResources,
@@ -24,6 +24,7 @@ import ChoiceOption from "./forms/ChoiceOption";
 import {useAppConfig} from "../api/ConfigContext";
 import {thumbnailUrl} from "../api/ResourceUrls";
 import BulkUpdateTagsDialog from "./dialogs/BulkUpdateTagsDialog";
+import BulkUpdateVisibilityDialog from "./dialogs/BulkUpdateVisibilityDialog";
 import DeleteResourceDialog from "./dialogs/DeleteResourceDialog";
 import ResourceDetailsDialog from "./dialogs/ResourceDetailsDialog";
 import {usePrefs} from "../api/Prefs";
@@ -75,6 +76,7 @@ const ListView = (props: ListProps) => {
   const [selectedItems, setSelectedItems] = useState<Array<number>>([])
 
   const [showBulkTagModal, setShowBulkTagModal] = useState(false)
+  const [showBulkVisibilityModal, setShowBulkVisibilityModal] = useState(false)
   const [resourceToDelete, setResourceToDelete] = useState<ResourceDto | undefined>(undefined)
   const [resourceDetails, setResourceDetails] = useState<ResourceDto | undefined>(undefined)
 
@@ -321,6 +323,28 @@ const ListView = (props: ListProps) => {
   const openBulkTagModal = () => { setShowBulkTagModal(true) }
   const closeBulkTagModal = () => { setShowBulkTagModal(false) }
 
+  const openBulkVisibilityModal = () => { setShowBulkVisibilityModal(true) }
+  const closeBulkVisibilityModal = () => { setShowBulkVisibilityModal(false) }
+
+  const handleBulkVisibilityUpdated = (visibility: string) => {
+    if (selectedResources.length === 0) {
+      setShowBulkVisibilityModal(false)
+      return
+    }
+
+    const selectedIds = new Set(selectedResources.map(resource => resource.resourceId))
+
+    setSearchResult(previous => ({
+      ...previous,
+      results: previous.results.map(resource =>
+        selectedIds.has(resource.resourceId) ? { ...resource, visibility } : resource
+      )
+    }))
+
+    setSelectedItems([])
+    setShowBulkVisibilityModal(false)
+  }
+
   const handleBulkTagsUpdated = (result: { tagsAdded: string[]; tagsRemoved: string[] }) => {
     if (selectedResources.length === 0) {
       setShowBulkTagModal(false)
@@ -407,6 +431,7 @@ const ListView = (props: ListProps) => {
       </th>
       <th className = "list-header-actionbar last-column" colSpan={5}>
         <FaHashtag className= "action-bar-item" title="Update tags" onClick = { openBulkTagModal } />
+        <MdVisibility className= "action-bar-item" title="Update visibility" onClick = { openBulkVisibilityModal } />
         <MdDelete className = "action-bar-item" />
       </th>
     </tr>
@@ -525,6 +550,13 @@ const ListView = (props: ListProps) => {
         visible           = { showBulkTagModal }
         onHide            = { closeBulkTagModal }
         onUpdate          = { handleBulkTagsUpdated }
+        selectedResources = { selectedResources }
+      />
+
+      <BulkUpdateVisibilityDialog
+        visible           = { showBulkVisibilityModal }
+        onHide            = { closeBulkVisibilityModal }
+        onUpdate          = { handleBulkVisibilityUpdated }
         selectedResources = { selectedResources }
       />
 

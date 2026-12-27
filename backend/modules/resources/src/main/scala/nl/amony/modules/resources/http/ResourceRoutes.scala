@@ -71,6 +71,14 @@ private[resources] object ResourceRoutes extends RoutesModule, Logging:
       .in(jsonBody[BulkTagsUpdateDto])
       .errorOut(errorOutput))
 
+  private val modifyVisibilityBulk
+    : Endpoint[SecurityInput, (BucketId, BulkVisibilityUpdateDto), SecurityError | NotFoundError | BadRequestError, Unit, Any] =
+    register(endpoint
+      .name("modifyResourceVisibilityBulk").tag("resources").description("Change visibility for multiple resources")
+      .post.in("api" / "resources" / path[BucketId]("bucketId") / "bulk" / "visibility").securityIn(securityInput)
+      .in(jsonBody[BulkVisibilityUpdateDto])
+      .errorOut(errorOutput))
+
   private val uploadResource
     : Endpoint[
       SecurityInput,
@@ -178,6 +186,28 @@ private[resources] object ResourceRoutes extends RoutesModule, Logging:
                                sanitizedIds.toList.filterA(id => bucket.getResourceInfo(id).map(_.exists(_.isVisibleTo(auth))))
                              )
           _               <- EitherT.right(bucket.updateResourceTags(visibleIds.toSet, sanitizedAdd, sanitizedRemove))
+        yield ()
+      }
+
+      securedServerLogicT(endpoint = modifyVisibilityBulk) { auth => (bucketId, dto) =>
+        val canManage                                   = auth.hasPermission(Permission.ManageResources)
+        def authorized(resource: ResourceInfo): Boolean =
+          resource.isVisibleTo(auth) && (canManage || (auth match
+            case Authenticated(userId, _, _, _) => userId == resource.userId
+            case Anonymous                      => false))
+        for
+          _             <- EitherT.cond[IO](dto.ids.nonEmpty, (), BadRequestError("no_resources", "At least one resource id is required"))
+          visibility    <- EitherT.fromEither[IO](
+                             Visibility.parse(dto.visibility).toRight(
+                               BadRequestError("invalid_visibility", s"'${dto.visibility}' is not a valid visibility; expected 'private' or 'public'")
+                             )
+                           )
+          sanitizedIds   = dto.ids.distinct.toSet.map(ResourceId(_))
+          bucket        <- getVisibleBucket(auth, bucketId)
+          authorizedIds <- EitherT.liftF[IO, BadRequestError | NotFoundError, List[ResourceId]](
+                             sanitizedIds.toList.filterA(id => bucket.getResourceInfo(id).map(_.exists(authorized)))
+                           )
+          _             <- EitherT.right(bucket.updateVisibility(authorizedIds.toSet, visibility))
         yield ()
       }
 

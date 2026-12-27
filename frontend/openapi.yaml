@@ -392,6 +392,67 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/resources/{bucketId}/bulk/visibility:
+    post:
+      tags:
+      - resources
+      description: Change visibility for multiple resources
+      operationId: modifyResourceVisibilityBulk
+      parameters:
+      - name: access_token
+        in: cookie
+        required: false
+        schema:
+          type: string
+      - name: XSRF-TOKEN
+        in: cookie
+        required: false
+        schema:
+          type: string
+      - name: bucketId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkVisibilityUpdateDto'
+        required: true
+      responses:
+        '200':
+          description: ''
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/resources/{bucketId}/upload:
     post:
       tags:
@@ -2088,6 +2149,18 @@ components:
           type: array
           items:
             type: string
+    BulkVisibilityUpdateDto:
+      title: BulkVisibilityUpdateDto
+      type: object
+      required:
+      - visibility
+      properties:
+        ids:
+          type: array
+          items:
+            type: string
+        visibility:
+          type: string
     ClipDto:
       title: ClipDto
       type: object
