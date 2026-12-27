@@ -1,10 +1,13 @@
 import React, {CSSProperties, useContext, useState} from 'react';
 import {
+  canManageResources,
   dateMillisToString,
   durationInMillisToString,
   labelForResolution,
+  resourceListMode,
   titleFromPath
 } from "../api/Util";
+import {useLocation} from "react-router-dom";
 import {canBrowserPlayVideoType} from "../api/MediaFormat";
 import FragmentsPlayer from "./common/FragmentsPlayer";
 import './Preview.scss';
@@ -51,6 +54,8 @@ const Preview = (props: PreviewProps) => {
   const mediaTitle  = resource.title || titleFromPath(resource.path)
   const isVideo   = resource.contentType.startsWith("video")
   const session = useContext(SessionContext)
+  const location = useLocation()
+  const canManage = canManageResources(resourceListMode(new URLSearchParams(location.search), session))
   const config  = useAppConfig()
   const isUnsupportedVideo = isVideo && !canBrowserPlayVideoType(resource.contentType)
   const isUnstreamable     = isVideo && resource.contentMeta.streamable === false && !isFixed
@@ -65,7 +70,7 @@ const Preview = (props: PreviewProps) => {
       <div className="preview-overlay">
         { props.options.showResolution && <div className="preview-quality-overlay">{labelForResolution(resource.contentMeta.height)}</div> }
         { (isVideo && props.options.showDuration) && <div className="duration-overlay">{durationStr}</div> }
-        { isHovering && session.isAdmin() && <div className="preview-icon-stack">
+        { isHovering && canManage && <div className="preview-icon-stack">
           <div className="preview-icon-button" onClick={(e) => { e.stopPropagation(); setShowDetailsDialog(true) }}><FiInfo /></div>
           <div className="preview-icon-button" onClick={(e) => { e.stopPropagation(); setShowDeleteDialog(true) }}><MdDelete /></div>
         </div> }

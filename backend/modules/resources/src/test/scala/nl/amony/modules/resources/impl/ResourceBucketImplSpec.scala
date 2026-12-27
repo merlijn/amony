@@ -8,6 +8,7 @@ import scala.concurrent.duration.*
 import cats.data.EitherT
 import cats.effect.IO
 import cats.effect.unsafe.implicits.global
+import cats.implicits.*
 import com.dimafeng.testcontainers.GenericContainer
 import com.dimafeng.testcontainers.scalatest.TestContainerForAll
 import fs2.Stream
@@ -130,7 +131,7 @@ class ResourceBucketImplSpec extends AnyWordSpecLike with TestContainerForAll wi
         val test =
           for
             _      <- db.insertResource(initial)
-            _      <- bucket.updateUserMeta(initial.resourceId, Some("new title"), Some("new desc"), List("keep", "added"))
+            _      <- bucket.updateUserMeta(initial.resourceId, Some("new title"), Some("new desc"), List("keep", "added"), None)
             stored <- db.getResourceById(bucket.id, initial.resourceId)
           yield
             val expected = initial.copy(
@@ -180,6 +181,109 @@ class ResourceBucketImplSpec extends AnyWordSpecLike with TestContainerForAll wi
             events.map(e => e.resource.resourceId -> e.resource.userLabels).toMap shouldBe Map(
               res1.resourceId -> Set("new"),
               res2.resourceId -> Set("stay", "new")
+            )
+
+        test.timeout(5.seconds)
+      }.unsafeRunSync()
+    }
+
+    "apply bulk tag updates with multiple tags to multiple resources" in withContainers { container =>
+      Database.makePool(dbConfig(container)).use { pool =>
+        val dir       = Files.createTempDirectory("amony-bucket-spec")
+        val cfg       = localConfig(s"bucket-${UUID.randomUUID()}", dir)
+        val db        = ResourceDatabase(pool)
+        val published = new AtomicReference(List.empty[ResourceEvent])
+        val bucket    = makeBucket(cfg, db, published)
+        val res1      = newResource(bucket.id, "a.mp4").copy(tags = Set(Tag.user("old-a"), Tag.user("old-b"), Tag.user("keep-1"), Tag.system("sys-1")))
+        val res2      = newResource(bucket.id, "b.mp4").copy(tags = Set(Tag.user("old-a"), Tag.user("keep-2")))
+        val res3      = newResource(bucket.id, "c.mp4").copy(tags = Set(Tag.user("old-b"), Tag.user("old-a")))
+
+        val test =
+          for
+            _  <- db.insertResource(res1)
+            _  <- db.insertResource(res2)
+            _  <- db.insertResource(res3)
+            _  <- bucket.updateResourceTags(
+                    Set(res1.resourceId, res2.resourceId, res3.resourceId),
+                    Set(Tag.user("new-a"), Tag.user("new-b")),
+                    Set(Tag.user("old-a"), Tag.user("old-b"))
+                  )
+            s1 <- db.getResourceById(bucket.id, res1.resourceId)
+            s2 <- db.getResourceById(bucket.id, res2.resourceId)
+            s3 <- db.getResourceById(bucket.id, res3.resourceId)
+          yield
+            s1.map(_.userLabels) shouldBe Some(Set("keep-1", "new-a", "new-b"))
+            s1.flatMap(_.labelsByOwner.get(TagOwner.System)) shouldBe Some(Set("sys-1"))
+            s2.map(_.userLabels) shouldBe Some(Set("keep-2", "new-a", "new-b"))
+            s3.map(_.userLabels) shouldBe Some(Set("new-a", "new-b"))
+            val events = published.get().collect { case e: ResourceUserMetaUpdated => e }
+            events.size shouldBe 3
+            events.map(e => e.resource.resourceId -> e.tagsRemoved).toMap shouldBe Map(
+              res1.resourceId -> Set(Tag.user("old-a"), Tag.user("old-b")),
+              res2.resourceId -> Set(Tag.user("old-a")),
+              res3.resourceId -> Set(Tag.user("old-a"), Tag.user("old-b"))
+            )
+            events.foreach(_.tagsAdded shouldBe Set(Tag.user("new-a"), Tag.user("new-b")))
+
+        test.timeout(5.seconds)
+      }.unsafeRunSync()
+    }
+
+    "publish ResourceVisibilityUpdated only for resources whose visibility changed on bulk update" in withContainers { container =>
+      Database.makePool(dbConfig(container)).use { pool =>
+        val dir       = Files.createTempDirectory("amony-bucket-spec")
+        val cfg       = localConfig(s"bucket-${UUID.randomUUID()}", dir)
+        val db        = ResourceDatabase(pool)
+        val published = new AtomicReference(List.empty[ResourceEvent])
+        val bucket    = makeBucket(cfg, db, published)
+        val res1      = newResource(bucket.id, "a.mp4")
+        val res2      = newResource(bucket.id, "b.mp4").copy(visibility = Visibility.Private)
+        val res3      = newResource(bucket.id, "c.mp4")
+
+        val test =
+          for
+            _      <- db.insertResource(res1)
+            _      <- db.insertResource(res2)
+            _      <- db.insertResource(res3)
+            _      <- bucket.updateVisibility(Set(res1.resourceId, res2.resourceId, res3.resourceId), Visibility.Private)
+            stored <- List(res1, res2, res3).traverse(r => db.getResourceById(bucket.id, r.resourceId))
+          yield
+            stored.map(_.map(_.visibility)) shouldBe List(Some(Visibility.Private), Some(Visibility.Private), Some(Visibility.Private))
+            published.get().toSet shouldBe Set(
+              ResourceVisibilityUpdated(res1.copy(visibility = Visibility.Private), Visibility.Public),
+              ResourceVisibilityUpdated(res3.copy(visibility = Visibility.Private), Visibility.Public)
+            )
+
+        test.timeout(5.seconds)
+      }.unsafeRunSync()
+    }
+
+    "publish ResourceVisibilityUpdated alongside user meta when visibility changes on updateUserMeta" in withContainers { container =>
+      Database.makePool(dbConfig(container)).use { pool =>
+        val dir       = Files.createTempDirectory("amony-bucket-spec")
+        val cfg       = localConfig(s"bucket-${UUID.randomUUID()}", dir)
+        val db        = ResourceDatabase(pool)
+        val published = new AtomicReference(List.empty[ResourceEvent])
+        val bucket    = makeBucket(cfg, db, published)
+        val initial   = newResource(bucket.id).copy(tags = Set(Tag.user("keep")))
+
+        val test =
+          for
+            _      <- db.insertResource(initial)
+            _      <- bucket.updateUserMeta(initial.resourceId, Some("new title"), Some("new desc"), List("keep"), Some(Visibility.Private))
+            stored <- db.getResourceById(bucket.id, initial.resourceId)
+          yield
+            val expected = initial.copy(title = Some("new title"), description = Some("new desc"), visibility = Visibility.Private)
+            stored shouldBe Some(expected)
+            published.get() shouldBe List(
+              ResourceUserMetaUpdated(
+                resource           = expected,
+                updatedDescription = Some("new desc"),
+                updatedTitle       = Some("new title"),
+                tagsAdded          = Set.empty,
+                tagsRemoved        = Set.empty
+              ),
+              ResourceVisibilityUpdated(expected, Visibility.Public)
             )
 
         test.timeout(5.seconds)

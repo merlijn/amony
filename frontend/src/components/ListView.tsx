@@ -8,7 +8,7 @@ import InfiniteScroll from "./common/InfiniteScroll"
 import {SessionContext, useSortParam} from "../api/Constants"
 import {useNavigate} from "react-router-dom"
 import TagsBar from "./common/TagsBar"
-import {MdDelete, MdMovieEdit} from "react-icons/md";
+import {MdDelete, MdMovieEdit, MdVisibility} from "react-icons/md";
 import {FaHashtag} from "react-icons/fa6";
 import {
   findResources,
@@ -24,6 +24,7 @@ import ChoiceOption from "./forms/ChoiceOption";
 import {useAppConfig} from "../api/ConfigContext";
 import {thumbnailUrl} from "../api/ResourceUrls";
 import BulkUpdateTagsDialog from "./dialogs/BulkUpdateTagsDialog";
+import BulkUpdateVisibilityDialog from "./dialogs/BulkUpdateVisibilityDialog";
 import DeleteResourceDialog from "./dialogs/DeleteResourceDialog";
 import ResourceDetailsDialog from "./dialogs/ResourceDetailsDialog";
 import {usePrefs} from "../api/Prefs";
@@ -75,6 +76,7 @@ const ListView = (props: ListProps) => {
   const [selectedItems, setSelectedItems] = useState<Array<number>>([])
 
   const [showBulkTagModal, setShowBulkTagModal] = useState(false)
+  const [showBulkVisibilityModal, setShowBulkVisibilityModal] = useState(false)
   const [resourceToDelete, setResourceToDelete] = useState<ResourceDto | undefined>(undefined)
   const [resourceDetails, setResourceDetails] = useState<ResourceDto | undefined>(undefined)
 
@@ -93,6 +95,8 @@ const ListView = (props: ListProps) => {
 
   const navigate = useNavigate();
   const session = useContext(SessionContext)
+  const canManage = (!!props.selection.userId && props.selection.userId === session.userId) ||
+    (!!props.selection.manage && session.isAdmin())
   const config = useAppConfig()
   const [prefs, updatePrefs] = usePrefs()
   const defaultAction = prefs.listView.defaultAction
@@ -294,7 +298,7 @@ const ListView = (props: ListProps) => {
   }, [searchResult.results.length])
 
   const toggle = (index: number)=>  {
-    if (session.isAdmin()) {
+    if (canManage) {
       setSelectedItems(prev => {
         const i = prev.indexOf(index)
         if (i > -1) {
@@ -307,7 +311,7 @@ const ListView = (props: ListProps) => {
   }
 
   const toggleAll = (checked: boolean) => {
-    if (!session.isAdmin()) return
+    if (!canManage) return
 
     if (checked) {
       setSelectedItems(searchResult.results.map((_, idx) => idx))
@@ -318,6 +322,28 @@ const ListView = (props: ListProps) => {
 
   const openBulkTagModal = () => { setShowBulkTagModal(true) }
   const closeBulkTagModal = () => { setShowBulkTagModal(false) }
+
+  const openBulkVisibilityModal = () => { setShowBulkVisibilityModal(true) }
+  const closeBulkVisibilityModal = () => { setShowBulkVisibilityModal(false) }
+
+  const handleBulkVisibilityUpdated = (visibility: string) => {
+    if (selectedResources.length === 0) {
+      setShowBulkVisibilityModal(false)
+      return
+    }
+
+    const selectedIds = new Set(selectedResources.map(resource => resource.resourceId))
+
+    setSearchResult(previous => ({
+      ...previous,
+      results: previous.results.map(resource =>
+        selectedIds.has(resource.resourceId) ? { ...resource, visibility } : resource
+      )
+    }))
+
+    setSelectedItems([])
+    setShowBulkVisibilityModal(false)
+  }
 
   const handleBulkTagsUpdated = (result: { tagsAdded: string[]; tagsRemoved: string[] }) => {
     if (selectedResources.length === 0) {
@@ -370,7 +396,7 @@ const ListView = (props: ListProps) => {
   const headers =
     <tr key="row-header" className="list-row">
       <th className="list-header-thumbnail">
-        { session.isAdmin() && (
+        { canManage && (
           <ChoiceOption
             type="checkbox"
             checked={allSelected}
@@ -405,6 +431,7 @@ const ListView = (props: ListProps) => {
       </th>
       <th className = "list-header-actionbar last-column" colSpan={5}>
         <FaHashtag className= "action-bar-item" title="Update tags" onClick = { openBulkTagModal } />
+        <MdVisibility className= "action-bar-item" title="Update visibility" onClick = { openBulkVisibilityModal } />
         <MdDelete className = "action-bar-item" />
       </th>
     </tr>
@@ -455,17 +482,17 @@ const ListView = (props: ListProps) => {
                 <td
                   key="thumbnail"
                   className="list-thumbnail"
-                  onClick={session.isAdmin() ? (e) => { e.stopPropagation(); toggle(index) } : undefined}
+                  onClick={canManage ? (e) => { e.stopPropagation(); toggle(index) } : undefined}
                 >
                   <div
                     className={[
                       "list-thumbnail-wrapper",
-                      session.isAdmin() && "list-thumbnail-wrapper--selectable",
+                      canManage && "list-thumbnail-wrapper--selectable",
                       isSelected && "list-thumbnail-wrapper--selected",
                     ].filter(Boolean).join(" ")}
                   >
                     <ListThumbnail resource={resource} />
-                    {session.isAdmin() && (
+                    {canManage && (
                       <div className="list-thumbnail-select-overlay" aria-hidden="true">
                         <input type="checkbox" checked={isSelected} readOnly tabIndex={-1} />
                       </div>
@@ -473,9 +500,9 @@ const ListView = (props: ListProps) => {
                   </div>
                 </td>
 
-                <TitleCell mediaResource={resource} />
+                <TitleCell mediaResource={resource} canEdit={canManage} />
 
-                <TagsCell resource={resource}/>
+                <TagsCell resource={resource} canEdit={canManage}/>
 
                 <td key="date" className="list-cell list-date">
                   {dateMillisToString(resource.timeAdded)}
@@ -488,7 +515,7 @@ const ListView = (props: ListProps) => {
                 <td key="resolution" className="list-cell list-resolution last-column">
                   <div className="cell-wrapper">
                     {
-                      session.isAdmin() &&
+                      canManage &&
                         <div className="media-actions">
                             <MdDelete className="delete-action" onClick={(e) => { e.stopPropagation(); setResourceToDelete(resource) }}/>
                         </div>
@@ -526,6 +553,13 @@ const ListView = (props: ListProps) => {
         selectedResources = { selectedResources }
       />
 
+      <BulkUpdateVisibilityDialog
+        visible           = { showBulkVisibilityModal }
+        onHide            = { closeBulkVisibilityModal }
+        onUpdate          = { handleBulkVisibilityUpdated }
+        selectedResources = { selectedResources }
+      />
+
       <DeleteResourceDialog
         resource  = { resourceToDelete }
         visible   = { resourceToDelete !== undefined }
@@ -543,9 +577,8 @@ const ListView = (props: ListProps) => {
 }
 
 const TagsCell = (props: {
-  resource: ResourceDto }) => {
+  resource: ResourceDto, canEdit: boolean }) => {
   const [tags, setTags] = useState(props.resource.tags)
-  const session = useContext(SessionContext)
 
   useEffect(() => { setTags(props.resource.tags) }, [props.resource.tags])
 
@@ -559,19 +592,18 @@ const TagsCell = (props: {
   return <TagsBar 
             tags = { tags }
             onTagsUpdated = { updateTags }
-            showAddTagButton = {session.isAdmin()}
-            showDeleteButton = {session.isAdmin()} />
+            showAddTagButton = {props.canEdit}
+            showDeleteButton = {props.canEdit} />
 }
 
-type TitleCellProps =  { mediaResource: ResourceDto; } & React.HTMLProps<HTMLTableCellElement>;
+type TitleCellProps =  { mediaResource: ResourceDto; canEdit: boolean } & React.HTMLProps<HTMLTableCellElement>;
 
-const TitleCell = ({ mediaResource, ...elementProps }: TitleCellProps ) => {
+const TitleCell = ({ mediaResource, canEdit, ...elementProps }: TitleCellProps ) => {
 
   const initialTitle = mediaResource.title || titleFromPath(mediaResource.path)
   const [title, setTitle] = useState(initialTitle)
   const [editTitle, setEditTitle] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
-  const session = useContext(SessionContext)
 
   useEffect(() => {
     if (editTitle)
@@ -593,7 +625,7 @@ const TitleCell = ({ mediaResource, ...elementProps }: TitleCellProps ) => {
     <td style = { style } key="title" className="list-cell list-title" {...elementProps }>
       <div className="cell-wrapper">
         { !editTitle && title }
-        { (!editTitle && session.isAdmin()) &&
+        { (!editTitle && canEdit) &&
             <FiEdit onClick = { (e) => { e.stopPropagation(); setEditTitle(true); } } className="edit-title" /> }
         { editTitle && 
           <TextField

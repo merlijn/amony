@@ -14,7 +14,7 @@ import nl.amony.modules.resources.api.*
 import nl.amony.modules.search.SolrConfig
 import nl.amony.modules.search.api.SortDirection.Desc
 import nl.amony.modules.search.api.SortField.Random
-import nl.amony.modules.search.api.{ContentTypeGroup, Query, SortOption, UploadDateRange}
+import nl.amony.modules.search.api.{ContentTypeGroup, Query, SortOption, UploadDateRange, VisibilityAccess}
 
 class SolrSearchServiceSpec extends AnyWordSpecLike with Matchers {
 
@@ -127,6 +127,33 @@ class SolrSearchServiceSpec extends AnyWordSpecLike with Matchers {
 
       "not filter on tags when none are included" in {
         search.toSolrQuery(Query(n = 1)).get(CommonParams.Q) should not include "tags_ss"
+      }
+    }
+
+    "filtering on visibility" should {
+
+      "apply visibility updates to the index without a full reindex" in {
+        withEmbeddedSolr { (indexer, searchService) =>
+          val resource    = makeResource(1)
+          val owner       = resource.userId
+          val privateCopy = resource.copy(visibility = Visibility.Private)
+
+          for
+            _         <- indexer.indexAll(fs2.Stream.emits(List(resource)))
+            _         <- indexer.forceCommit()
+            before    <- searchService.searchMedia(Query(n = 10, visibilityAccess = VisibilityAccess.PublicOrOwn(None)))
+            _         <- indexer.processEvent(ResourceVisibilityUpdated(privateCopy, Visibility.Public))
+            _         <- indexer.forceCommit()
+            anonymous <- searchService.searchMedia(Query(n = 10, visibilityAccess = VisibilityAccess.PublicOrOwn(None)))
+            asOwner   <- searchService.searchMedia(Query(n = 10, visibilityAccess = VisibilityAccess.PublicOrOwn(Some(owner))))
+            internal  <- searchService.searchMedia(Query(n = 10))
+          yield
+            before.results.map(_.visibility) shouldBe List(Visibility.Public)
+            anonymous.results shouldBe empty
+            asOwner.results.map(_.resourceId) shouldBe List(resource.resourceId)
+            asOwner.results.map(_.visibility) shouldBe List(Visibility.Private)
+            internal.results.map(_.resourceId) shouldBe List(resource.resourceId)
+        }
       }
     }
 

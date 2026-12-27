@@ -1,16 +1,18 @@
 import React, {useContext, useEffect, useState} from "react"
+import {useLocation, useNavigate} from "react-router-dom"
 import {ResourceDto, UserMetaDto, getResourceById, updateUserMetaData} from "../../api/generated"
 import * as RadixDialog from "@radix-ui/react-dialog"
 import * as Tabs from "@radix-ui/react-tabs"
 import "../common/Dialog.scss"
 import DialogWindow from "../common/DialogWindow"
 import InfoTable, {InfoRow} from "../common/InfoTable"
+import Select from "../forms/Select"
 import TextField from "../forms/TextField"
 import TextArea from "../forms/TextArea"
 import TagsBar from "../common/TagsBar"
 import {useEventBus} from "../common/EventBus"
 import {SessionContext} from "../../api/Constants"
-import {dateMillisToString, durationInMillisToString, formatByteSize, formatUserId} from "../../api/Util"
+import {buildUrl, copyParams, dateMillisToString, durationInMillisToString, formatByteSize, formatUserId} from "../../api/Util"
 import "./ResourceDetailsDialog.scss"
 
 type ResourceDetailsDialogProps = {
@@ -25,10 +27,13 @@ const ResourceDetailsDialog = ({resource, visible, onHide}: ResourceDetailsDialo
   const [title, setTitle] = useState("")
   const [description, setDescription] = useState("")
   const [tags, setTags] = useState<Array<string>>([])
+  const [visibility, setVisibility] = useState("public")
   const [saveError, setSaveError] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const session = useContext(SessionContext)
   const eventBus = useEventBus()
+  const navigate = useNavigate()
+  const location = useLocation()
 
   useEffect(() => {
     if (visible && resource) {
@@ -39,12 +44,14 @@ const ResourceDetailsDialog = ({resource, visible, onHide}: ResourceDetailsDialo
           setTitle(res.title ?? "")
           setDescription(res.description ?? "")
           setTags(res.tags)
+          setVisibility(res.visibility)
         })
         .catch(() => {
           setFullResource(undefined)
           setTitle(resource.title ?? "")
           setDescription(resource.description ?? "")
           setTags(resource.tags)
+          setVisibility(resource.visibility)
         })
         .finally(() => setIsLoading(false))
     }
@@ -57,11 +64,22 @@ const ResourceDetailsDialog = ({resource, visible, onHide}: ResourceDetailsDialo
 
   if (!displayResource) return null
 
+  const filterByOwner = () => {
+    const newParams = copyParams(new URLSearchParams(location.search))
+    newParams.set("user_id", displayResource.userId)
+    onHide()
+    navigate(buildUrl("/search", newParams))
+  }
+
+  const isOwner = session.userId === displayResource.userId
+  const canEdit = session.isAdmin() || isOwner
+
   const hasChanges =
     title.trim() !== (displayResource.title ?? "") ||
     description.trim() !== (displayResource.description ?? "") ||
     tags.length !== displayResource.tags.length ||
-    tags.some(tag => !displayResource.tags.includes(tag))
+    tags.some(tag => !displayResource.tags.includes(tag)) ||
+    visibility !== displayResource.visibility
 
   const saveChanges = () => {
     if (!hasChanges || isSaving) return
@@ -71,7 +89,8 @@ const ResourceDetailsDialog = ({resource, visible, onHide}: ResourceDetailsDialo
     const meta: UserMetaDto = {
       title: trimmedTitle || undefined,
       description: trimmedDescription || undefined,
-      tags
+      tags,
+      visibility
     }
 
     setSaveError(false)
@@ -82,11 +101,13 @@ const ResourceDetailsDialog = ({resource, visible, onHide}: ResourceDetailsDialo
           ...displayResource,
           title: meta.title || undefined,
           description: meta.description || undefined,
-          tags: meta.tags
+          tags: meta.tags,
+          visibility: meta.visibility ?? displayResource.visibility
         }
         setTitle(meta.title ?? "")
         setDescription(meta.description ?? "")
         setTags(meta.tags)
+        setVisibility(updated.visibility)
         setFullResource(updated)
         eventBus.emit('resource-updated', updated)
       })
@@ -103,7 +124,7 @@ const ResourceDetailsDialog = ({resource, visible, onHide}: ResourceDetailsDialo
   const editableContent = (
     <InfoTable className="resource-details">
       <InfoRow label="Title">
-        {session.isAdmin() ? (
+        {canEdit ? (
           <TextField
             fullWidth
             value={title}
@@ -115,7 +136,7 @@ const ResourceDetailsDialog = ({resource, visible, onHide}: ResourceDetailsDialo
         ) : (displayResource.title || "-")}
       </InfoRow>
       <InfoRow label="Description">
-        {session.isAdmin() ? (
+        {canEdit ? (
           <TextArea
             fullWidth
             value={description}
@@ -127,7 +148,7 @@ const ResourceDetailsDialog = ({resource, visible, onHide}: ResourceDetailsDialo
         ) : (displayResource.description || "-")}
       </InfoRow>
       <InfoRow label="Tags">
-        {session.isAdmin() ? (
+        {canEdit ? (
           <TagsBar
             tags={tags}
             onTagsUpdated={(newTags) => setTags(newTags)}
@@ -135,6 +156,14 @@ const ResourceDetailsDialog = ({resource, visible, onHide}: ResourceDetailsDialo
             showDeleteButton={true}
           />
         ) : (displayResource.tags.length > 0 ? displayResource.tags.join(", ") : "-")}
+      </InfoRow>
+      <InfoRow label="Visibility">
+        {canEdit ? (
+          <Select value={visibility} disabled={isSaving} onChange={(e) => setVisibility(e.target.value)}>
+            <option value="private">private</option>
+            <option value="public">public</option>
+          </Select>
+        ) : (displayResource.visibility)}
       </InfoRow>
     </InfoTable>
   )
@@ -144,7 +173,13 @@ const ResourceDetailsDialog = ({resource, visible, onHide}: ResourceDetailsDialo
       <InfoRow label="Resource ID">{displayResource.resourceId}</InfoRow>
       <InfoRow label="Hash">{displayResource.partialHash || "-"}</InfoRow>
       <InfoRow label="Bucket ID">{displayResource.bucketId}</InfoRow>
-      <InfoRow label="Owner">{displayResource.ownerDisplayName ? `${displayResource.ownerDisplayName} (${displayResource.userId})` : formatUserId(displayResource.userId)}</InfoRow>
+      <InfoRow label="Owner">
+        {displayResource.ownerDisplayName ? `${displayResource.ownerDisplayName} (` : ""}
+        <button type="button" className="owner-filter-link" onClick={filterByOwner}>
+          {displayResource.ownerDisplayName ? displayResource.userId : formatUserId(displayResource.userId)}
+        </button>
+        {displayResource.ownerDisplayName ? ")" : ""}
+      </InfoRow>
       <InfoRow label="Path">{displayResource.path}</InfoRow>
       <InfoRow label="File size">{fileSize} ({displayResource.sizeInBytes} bytes)</InfoRow>
       <InfoRow label="Date added">{dateAdded}</InfoRow>
@@ -177,7 +212,7 @@ const ResourceDetailsDialog = ({resource, visible, onHide}: ResourceDetailsDialo
                     {editableContent}
                     {otherContent}
                   </div>
-                  {session.isAdmin() && (
+                  {canEdit && (
                     <div className="resource-details-actions">
                       {saveError && <div className="resource-details-error">Failed to save changes.</div>}
                       <button

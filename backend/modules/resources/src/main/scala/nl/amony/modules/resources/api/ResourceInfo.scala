@@ -1,6 +1,6 @@
 package nl.amony.modules.resources.api
 
-import nl.amony.modules.auth.api.UserId
+import nl.amony.modules.auth.api.{Anonymous, Authenticated, Principal, Role, UserId}
 
 case class ResourceInfo(
   bucketId: BucketId,
@@ -17,8 +17,17 @@ case class ResourceInfo(
   title: Option[String]           = None,
   description: Option[String]     = None,
   tags: Set[Tag]                  = Set.empty,
-  thumbnailTimestamp: Option[Int] = None
+  thumbnailTimestamp: Option[Int] = None,
+  visibility: Visibility          = Visibility.Public
 ) derives io.circe.Codec {
+
+  /** Callers must still apply the bucket-level access check separately. */
+  def isVisibleTo(principal: Principal): Boolean =
+    visibility == Visibility.Public ||
+      principal.roles.contains(Role.Admin) ||
+      (principal match
+        case Authenticated(userId, _, _, _) => userId == this.userId
+        case Anonymous                      => false)
 
   def contentType: Option[String] = contentMeta.contentType
 

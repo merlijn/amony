@@ -203,6 +203,7 @@ object ResourceContentRoutes extends Logging {
         maybeResponse:
           for
             bucket   <- getBucket(req, BucketId(bucketId))
+            resource <- OptionT(bucket.getResourceInfo(ResourceId(resourceId))).filter(_.isVisibleTo(principal(req)))
             content  <- OptionT(bucket.getResourceContent(ResourceId(resourceId)))
             response <- OptionT.liftF(resourceContentsResponse(req, content))
           yield response
@@ -211,7 +212,7 @@ object ResourceContentRoutes extends Logging {
         maybeResponse(
           for
             bucket         <- getBucket(req, BucketId(bucketId))
-            resource       <- OptionT(bucket.getResourceInfo(ResourceId(resourceId)))
+            resource       <- OptionT(bucket.getResourceInfo(ResourceId(resourceId))).filter(_.isVisibleTo(principal(req)))
             operation      <- OptionT.fromOption(resourcePattern match {
                                 case patterns.PublicThumbnailPattern(version, ts, dim, resKey, format) =>
                                   patterns.thumbnailOperation(version, ts.toLong, dim, resKey, format, resolutions, formats, resource)
@@ -225,7 +226,15 @@ object ResourceContentRoutes extends Logging {
                               })
             derivedContent <- OptionT(bucket.getOrCreate(resource, operation))
             response       <- OptionT.liftF(resourceContentsResponse(req, derivedContent)
-                                .map(r => r.addHeader(`Cache-Control`(`max-age`(cacheMaxAge), `must-revalidate`, scopeDirective(cacheScope)))))
+                                .map(r =>
+                                  r.addHeader(
+                                    `Cache-Control`(
+                                      `max-age`(cacheMaxAge),
+                                      `must-revalidate`,
+                                      scopeDirective(if resource.visibility == Visibility.Private then CacheScope.Private else cacheScope)
+                                    )
+                                  )
+                                ))
           yield response
         )
     }

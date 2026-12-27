@@ -61,6 +61,13 @@ private[resources] object CollectionRoutes extends RoutesModule:
     def canAccessBucket(principal: Principal, bucketId: BucketId): IO[Boolean] =
       buckets.get(bucketId).map(_.exists(bucket => principal.canAccessBucket(bucket.requiredRole)))
 
+    def canViewResource(principal: Principal, bucketId: BucketId, resourceId: ResourceId): IO[Boolean] =
+      buckets.get(bucketId).flatMap {
+        case Some(bucket) if principal.canAccessBucket(bucket.requiredRole) =>
+          bucket.getResourceInfo(resourceId).map(_.exists(_.isVisibleTo(principal)))
+        case _                                                              => IO.pure(false)
+      }
+
     routes[IO] {
 
       securedServerLogic(endpoint = getCollections, requiredPermission = Permission.ManageCollections) { principal => _ =>
@@ -95,7 +102,7 @@ private[resources] object CollectionRoutes extends RoutesModule:
       securedServerLogicT(endpoint = addResourceToCollection, requiredPermission = Permission.ManageCollections) {
         auth => (collectionId, bucketId, resourceId) =>
           for
-            _ <- EitherT(canAccessBucket(auth, bucketId).map(Either.cond(_, (), NotFoundError("not_found", "Resource not found"))))
+            _ <- EitherT(canViewResource(auth, bucketId, resourceId).map(Either.cond(_, (), NotFoundError("not_found", "Resource not found"))))
             _ <- EitherT.right[BadRequestError | NotFoundError](collectionsDal.addResourceToCollection(collectionId, bucketId, resourceId))
           yield ()
       }
@@ -118,7 +125,9 @@ private[resources] object CollectionRoutes extends RoutesModule:
                     all       <- buckets.all
                     accessible = all.filter(bucket => principal.canAccessBucket(bucket.requiredRole)).map(_.id).toSet
                     resources <- collectionsDal.getResourcesInCollection(collectionId)
-                  yield Right(resources.filter(resource => accessible.contains(resource.bucketId)).map(toDto))
+                  yield Right(
+                    resources.filter(resource => accessible.contains(resource.bucketId) && resource.isVisibleTo(principal)).map(toDto)
+                  )
                 case _                                               =>
                   IO.pure(Left(NotFoundError("not_found", "Collection not found")))
               }

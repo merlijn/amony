@@ -247,7 +247,8 @@ class ResourceBucketImpl(
                                     timeAdded          = Some(Instant.now().toEpochMilli),
                                     timeLastModified   = Some(stored.timeLastModified),
                                     title              = upload.title,
-                                    thumbnailTimestamp = None
+                                    thumbnailTimestamp = None,
+                                    visibility         = Visibility.Private
                                   )
                         _      <- EitherT.liftF(
                                     db.transact { s =>
@@ -383,7 +384,13 @@ class ResourceBucketImpl(
       .semiflatMap(info => db.transact(s => db.deleteResource(id, resourceId) >> topic.publish(s, ResourceDeleted(info))))
       .value.void
 
-  override def updateUserMeta(resourceId: ResourceId, title: Option[String], description: Option[String], tags: List[String]): IO[Unit] =
+  override def updateUserMeta(
+    resourceId: ResourceId,
+    title: Option[String],
+    description: Option[String],
+    tags: List[String],
+    visibility: Option[Visibility]
+  ): IO[Unit] =
     db.transact: s =>
       (for
         existing        <- OptionT(db.getResourceByIdForUpdate(id, resourceId))
@@ -392,37 +399,55 @@ class ResourceBucketImpl(
         tagsAdded        = newUserTags -- existingUserTags
         tagsRemoved      = existingUserTags -- newUserTags
         // User-supplied labels always carry the user owner; other owners are preserved.
-        updated         <- OptionT(db.updateUserMeta(id, resourceId, title, description, TagOwner.User, tags))
+        updated         <- OptionT(db.updateUserMeta(id, resourceId, title, description, TagOwner.User, tags, visibility))
         _               <- OptionT.liftF(
-                             topic.publish(
+                             topic.publishAll(
                                s,
-                               ResourceUserMetaUpdated(
+                               List(ResourceUserMetaUpdated(
                                  resource           = updated,
                                  updatedDescription = description,
                                  updatedTitle       = title,
                                  tagsAdded          = tagsAdded,
                                  tagsRemoved        = tagsRemoved
+                               )) ++ Option.when(updated.visibility != existing.visibility)(
+                                 ResourceVisibilityUpdated(updated, existing.visibility)
                                )
                              )
                            )
       yield ()).value.void
 
   /** Maximum resources updated in a single transaction: atomic per batch without holding locks for the whole selection. */
-  private val tagBulkBatchSize = 100
+  private val bulkBatchSize = 100
 
   override def updateResourceTags(resourceIds: Set[ResourceId], tagsToAdd: Set[Tag], tagsToRemove: Set[Tag]): IO[Unit] =
-    resourceIds.toList.grouped(tagBulkBatchSize).toList.traverse_ : batch =>
+    resourceIds.toList.grouped(bulkBatchSize).toList.traverse_ : batch =>
       db.transact: s =>
         for
-          updated <- batch.flatTraverse(resourceId => db.updateResourceTags(id, resourceId, tagsToAdd, tagsToRemove).map(_.toList))
-          events   = updated.map { resource =>
-                       ResourceUserMetaUpdated(
-                         resource           = resource,
-                         updatedDescription = None,
-                         updatedTitle       = None,
-                         tagsAdded          = tagsToAdd,
-                         tagsRemoved        = tagsToRemove
-                       )
+          events <- batch.flatTraverse { resourceId =>
+                      for
+                        existing <- db.getResourceByIdForUpdate(id, resourceId)
+                        updated  <- db.updateResourceTags(id, resourceId, tagsToAdd, tagsToRemove)
+                      yield (existing, updated).mapN { (existing, updated) =>
+                        ResourceUserMetaUpdated(
+                          resource           = updated,
+                          updatedDescription = None,
+                          updatedTitle       = None,
+                          tagsAdded          = updated.tags -- existing.tags,
+                          tagsRemoved        = existing.tags -- updated.tags
+                        )
+                      }.toList
+                    }
+          _      <- topic.publishAll(s, events)
+        yield ()
+
+  override def updateVisibility(resourceIds: Set[ResourceId], visibility: Visibility): IO[Unit] =
+    resourceIds.toList.grouped(bulkBatchSize).toList.traverse_ : batch =>
+      db.transact: s =>
+        for
+          updated <- db.updateVisibilityBulk(id, batch, visibility)
+          events   = updated.collect {
+                       case (previous, resource) if previous.visibility != resource.visibility =>
+                         ResourceVisibilityUpdated(resource, previous.visibility)
                      }
           _       <- topic.publishAll(s, events)
         yield ()

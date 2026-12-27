@@ -26,6 +26,7 @@ private[search] class SolrIndexer(config: SolrConfig, solr: SolrClient) extends 
     solrInputDocument.addField(FieldNames.randomB, randomB)
     solrInputDocument.addField(FieldNames.bucketId, resource.bucketId)
     solrInputDocument.addField(FieldNames.userId, resource.userId.toString)
+    solrInputDocument.addField(FieldNames.visibility, resource.visibility.wire)
     solrInputDocument.addField(FieldNames.path, resource.path)
     solrInputDocument.addField(FieldNames.filesize, resource.size)
     solrInputDocument.addField(FieldNames.partialHash, resource.partialHash)
@@ -99,6 +100,8 @@ private[search] class SolrIndexer(config: SolrConfig, solr: SolrClient) extends 
       case ResourceModified(resource)                                => loggingFailureIO(insertDocument(resource))
       case ResourceThumbnailUpdated(_, resource)                     => loggingFailureIO(insertDocument(resource))
       case ResourceUserMetaUpdated(resource, _, _, _, _)             => loggingFailureIO(insertDocument(resource))
+      case ResourceVisibilityUpdated(resource, _)                    =>
+        loggingFailureIO(atomicUpdate(resource.resourceId, FieldNames.visibility, resource.visibility.wire))
       case ResourceMoved(_, resourceId, _, newPath)                  => loggingFailureIO(atomicUpdate(resourceId, FieldNames.path, newPath))
       case ResourceMovedAndModified(_, _, _, resource)               => loggingFailureIO(insertDocument(resource))
       case ResourceFileMetaChanged(_, id, lastModifiedTime, fileKey) =>
