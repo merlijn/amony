@@ -19,7 +19,8 @@ import nl.amony.modules.resources.api.{
   ResourcePath,
   Tag,
   ToolScan,
-  VideoProperties
+  VideoProperties,
+  Visibility
 }
 
 val instantCodec: Codec[Instant] = timestamptz.imap(_.toInstant)(_.atOffset(ZoneOffset.UTC))
@@ -42,7 +43,8 @@ case class ResourceRow(
   title: Option[String],
   description: Option[String],
   thumbnail_timestamp: Option[Int] = None,
-  streamable: Option[Boolean]      = None
+  streamable: Option[Boolean]      = None,
+  visibility: Visibility           = Visibility.Public
 ) derives io.circe.Codec {
 
   def toResource(tags: Set[Tag]): ResourceInfo = {
@@ -74,7 +76,8 @@ case class ResourceRow(
       timeLastModified   = time_last_modified.map(_.toEpochMilli),
       title              = title,
       description        = description,
-      thumbnailTimestamp = thumbnail_timestamp
+      thumbnailTimestamp = thumbnail_timestamp,
+      visibility         = visibility
     )
   }
 }
@@ -82,7 +85,7 @@ case class ResourceRow(
 object ResourceRow {
 
   val columns =
-    sql"r.bucket_id, r.resource_id, r.user_id, r.partial_hash, r.full_hash, r.file_key, r.size, r.content_type, r.content_meta_tool_name, r.content_meta_tool_data, r.fs_path, r.time_added, r.time_last_modified, r.title, r.description, r.thumbnail_timestamp, r.streamable"
+    sql"r.bucket_id, r.resource_id, r.user_id, r.partial_hash, r.full_hash, r.file_key, r.size, r.content_type, r.content_meta_tool_name, r.content_meta_tool_data, r.fs_path, r.time_added, r.time_last_modified, r.title, r.description, r.thumbnail_timestamp, r.streamable, r.visibility"
 
   def fromResource(resource: ResourceInfo): ResourceRow = ResourceRow(
     bucket_id              = resource.bucketId,
@@ -102,7 +105,8 @@ object ResourceRow {
     title                  = resource.title,
     description            = resource.description,
     thumbnail_timestamp    = resource.thumbnailTimestamp,
-    streamable             = resource.streamable
+    streamable             = resource.streamable,
+    visibility             = resource.visibility
   )
 }
 

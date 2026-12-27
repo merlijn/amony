@@ -35,7 +35,8 @@ private[search] object SearchRoutes extends RoutesModule:
     untagged: Option[Boolean],
     streamable: Option[Boolean],
     noThumbnail: Option[Boolean],
-    contentType: List[ContentTypeGroup]
+    contentType: List[ContentTypeGroup],
+    userId: Option[String]
   )
 
   val q           = query[Option[String]]("q").description("The search query").example(Some("cats"))
@@ -60,6 +61,9 @@ private[search] object SearchRoutes extends RoutesModule:
   val contentType = query[List[ContentTypeGroup]]("content_type")
     .description("The content type groups to include (image, video, other)")
     .example(List(ContentTypeGroup.Image, ContentTypeGroup.Video))
+  val userId      = query[Option[String]]("user_id")
+    .description("Only return resources owned by this user id")
+    .example(Some("00000000-0000-8000-8000-000000000000"))
 
   val searchResourcesEndpoint: Endpoint[SecurityInput, SearchQueryInput, SecurityError | NotFoundError | BadRequestError, SearchResponseDto, Any] =
     register(
@@ -80,6 +84,7 @@ private[search] object SearchRoutes extends RoutesModule:
             .and(streamable)
             .and(noThumbnail)
             .and(contentType)
+            .and(userId)
         ).mapInTo[SearchQueryInput]
         .securityIn(securityInput).errorOut(errorOutput).out(jsonBody[SearchResponseDto])
     )
@@ -131,30 +136,48 @@ private[search] object SearchRoutes extends RoutesModule:
                 case _                             => SortOption(Title, Asc)
               Right((sortOption, None))
 
-          sortOrError match
-            case Left(error)                         => IO.pure(Left(error))
-            case Right((sortOption, sessionCeiling)) =>
+          val userIdOrError: Either[BadRequestError, Option[UserId]] = queryDto.userId match
+            case None         => Right(None)
+            case Some(userId) =>
+              UserId.parse(userId).map(Some(_)).left.map(error => BadRequestError("invalid_user_id", error))
+
+          val paramsOrError =
+            for
+              sortParams <- sortOrError
+              userId     <- userIdOrError
+            yield (sortParams, userId)
+
+          paramsOrError match
+            case Left(error)                                   => IO.pure(Left(error))
+            case Right(((sortOption, sessionCeiling), userId)) =>
               val effectiveMaxUploadDate = (maxUploadDate, sessionCeiling) match
                 case (Some(explicitMax), Some(sessionMax)) => Some(math.min(explicitMax, sessionMax))
                 case (explicitMax, sessionMax)             => explicitMax.orElse(sessionMax)
 
+              val visibilityAccess = auth match
+                case Authenticated(userId, roles, _, _) if roles.contains(Role.Admin) => VisibilityAccess.Unrestricted
+                case Authenticated(userId, _, _, _)                                   => VisibilityAccess.PublicOrOwn(Some(userId))
+                case Anonymous                                                        => VisibilityAccess.PublicOrOwn(None)
+
               def query(excludeBuckets: Set[BucketId]) = Query(
-                q               = queryDto.q.map(s => sanitize(s, 64, c => c.isLetterOrDigit || c.isWhitespace)),
-                n               = Math.min(queryDto.n.getOrElse(config.defaultNumberOfResults), config.maximumNumberOfResults),
-                offset          = queryDto.offset.map(n => Math.max(0, n)),
+                q                = queryDto.q.map(s => sanitize(s, 64, c => c.isLetterOrDigit || c.isWhitespace)),
+                n                = Math.min(queryDto.n.getOrElse(config.defaultNumberOfResults), config.maximumNumberOfResults),
+                offset           = queryDto.offset.map(n => Math.max(0, n)),
                 // URL-passed tags are assumed to have owner=user for now.
-                includeTags     =
+                includeTags      =
                   if queryDto.untagged.contains(true) then Set.empty
                   else queryDto.tags.map(s => sanitize(s, 32, c => c.isLetterOrDigit)).filter(_.nonEmpty).toSet,
-                excludeBuckets  = excludeBuckets,
-                resolutionRange = ResolutionRange(min = queryDto.minRes, max = queryDto.maxRes),
-                durationRange   = DurationRange(minDuration, maxDuration),
-                uploadDateRange = UploadDateRange(minUploadDate, effectiveMaxUploadDate),
-                sort            = Some(sortOption),
-                untagged        = queryDto.untagged.filter(identity),
-                streamable      = queryDto.streamable,
-                noThumbnail     = queryDto.noThumbnail.filter(identity),
-                contentTypes    = queryDto.contentType.toSet
+                excludeBuckets   = excludeBuckets,
+                resolutionRange  = ResolutionRange(min = queryDto.minRes, max = queryDto.maxRes),
+                durationRange    = DurationRange(minDuration, maxDuration),
+                uploadDateRange  = UploadDateRange(minUploadDate, effectiveMaxUploadDate),
+                sort             = Some(sortOption),
+                untagged         = queryDto.untagged.filter(identity),
+                streamable       = queryDto.streamable,
+                noThumbnail      = queryDto.noThumbnail.filter(identity),
+                contentTypes     = queryDto.contentType.toSet,
+                userId           = userId,
+                visibilityAccess = visibilityAccess
               )
 
               for

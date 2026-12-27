@@ -247,7 +247,8 @@ class ResourceBucketImpl(
                                     timeAdded          = Some(Instant.now().toEpochMilli),
                                     timeLastModified   = Some(stored.timeLastModified),
                                     title              = upload.title,
-                                    thumbnailTimestamp = None
+                                    thumbnailTimestamp = None,
+                                    visibility         = Visibility.Private
                                   )
                         _      <- EitherT.liftF(
                                     db.transact { s =>
@@ -383,7 +384,13 @@ class ResourceBucketImpl(
       .semiflatMap(info => db.transact(s => db.deleteResource(id, resourceId) >> topic.publish(s, ResourceDeleted(info))))
       .value.void
 
-  override def updateUserMeta(resourceId: ResourceId, title: Option[String], description: Option[String], tags: List[String]): IO[Unit] =
+  override def updateUserMeta(
+    resourceId: ResourceId,
+    title: Option[String],
+    description: Option[String],
+    tags: List[String],
+    visibility: Option[Visibility]
+  ): IO[Unit] =
     db.transact: s =>
       (for
         existing        <- OptionT(db.getResourceByIdForUpdate(id, resourceId))
@@ -392,7 +399,7 @@ class ResourceBucketImpl(
         tagsAdded        = newUserTags -- existingUserTags
         tagsRemoved      = existingUserTags -- newUserTags
         // User-supplied labels always carry the user owner; other owners are preserved.
-        updated         <- OptionT(db.updateUserMeta(id, resourceId, title, description, TagOwner.User, tags))
+        updated         <- OptionT(db.updateUserMeta(id, resourceId, title, description, TagOwner.User, tags, visibility))
         _               <- OptionT.liftF(
                              topic.publish(
                                s,

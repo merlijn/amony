@@ -10,7 +10,17 @@ import sttp.tapir.*
 import sttp.tapir.json.circe.*
 
 import nl.amony.modules.auth.api.*
-import nl.amony.modules.resources.api.{BucketId, BucketRegistry, ResourceBucket, ResourceId, ResourceInfo, ResourceJobError, Tag, UploadError}
+import nl.amony.modules.resources.api.{
+  BucketId,
+  BucketRegistry,
+  ResourceBucket,
+  ResourceId,
+  ResourceInfo,
+  ResourceJobError,
+  Tag,
+  UploadError,
+  Visibility
+}
 import nl.amony.platform.tapir.apiNoCacheHeaders
 import nl.amony.platform.tapir.error.{BadRequestError, ErrorResponse, NotFoundError, SecurityError}
 import nl.amony.platform.tapir.{RoutesModule, ServerEndpoints, routes}
@@ -94,8 +104,18 @@ private[resources] object ResourceRoutes extends RoutesModule, Logging:
     def getResource(principal: Principal, bucketId: BucketId, resourceId: ResourceId): EitherT[IO, NotFoundError, (ResourceBucket, ResourceInfo)] =
       for
         bucket   <- getVisibleBucket(principal, bucketId)
-        resource <- EitherT.fromOptionF(bucket.getResourceInfo(resourceId), NotFoundError("not_found", "Resource not found"))
+        resource <- EitherT.fromOptionF(
+                      bucket.getResourceInfo(resourceId).map(_.filter(_.isVisibleTo(principal))),
+                      NotFoundError("not_found", "Resource not found")
+                    )
       yield bucket -> resource
+
+    def parseVisibility(value: Option[String]): Either[BadRequestError, Option[Visibility]] = value match
+      case None        => Right(None)
+      case Some(value) =>
+        Visibility.parse(value).map(Some(_)).toRight(
+          BadRequestError("invalid_visibility", s"'$value' is not a valid visibility; expected 'private' or 'public'")
+        )
 
     def mapUploadError(uploadError: UploadError): IO[BadRequestError] =
       uploadError match
@@ -110,26 +130,34 @@ private[resources] object ResourceRoutes extends RoutesModule, Logging:
 
       securedServerLogicT(endpoint = deleteResource, requiredPermission = Permission.ManageResources) { auth => (bucketId, resourceId) =>
         for
-          bucket <- getVisibleBucket(auth, bucketId)
-          _      <- EitherT.right(bucket.deleteResource(resourceId))
+          (bucket, _) <- getResource(auth, bucketId, resourceId)
+          _           <- EitherT.right(bucket.deleteResource(resourceId))
         yield ()
       }
 
       securedServerLogicT(endpoint = fixResourceStreamable, requiredPermission = Permission.ManageResources) { auth => (bucketId, resourceId) =>
         for
-          bucket <- getVisibleBucket(auth, bucketId)
-          _      <- EitherT(bucket.fixStreamability(resourceId)).leftMap(mapJobError)
+          (bucket, _) <- getResource(auth, bucketId, resourceId)
+          _           <- EitherT(bucket.fixStreamability(resourceId)).leftMap(mapJobError)
         yield ()
       }
 
-      securedServerLogicT(endpoint = updateUserMetaData, requiredPermission = Permission.ManageResources) { auth => (bucketId, resourceId, userMeta) =>
+      securedServerLogicT(endpoint = updateUserMetaData) { auth => (bucketId, resourceId, userMeta) =>
+        val forbidden: SecurityError | NotFoundError | BadRequestError =
+          if auth.isAnonymous then SecurityError.Unauthorized else SecurityError.Forbidden
         for
           sanitizedTitle       <- sanitizeOpt(userMeta.title, 128, _ => true)
           sanitizedDescription <- sanitizeOpt(userMeta.description, 1280, _ => true)
           sanitizedTags        <- sanitizeTags(userMeta.tags)
-          response             <- getResource(auth, bucketId, resourceId)
-          (bucket, _)           = response
-          _                    <- EitherT.right(bucket.updateUserMeta(resourceId, sanitizedTitle, sanitizedDescription, sanitizedTags))
+          sanitizedVisibility  <- EitherT.fromEither[IO](parseVisibility(userMeta.visibility))
+          (bucket, resource)   <- getResource(auth, bucketId, resourceId)
+          isOwner               = auth match
+                                    case Authenticated(userId, _, _, _) => userId == resource.userId
+                                    case Anonymous                      => false
+          _                    <- EitherT.cond[IO](auth.hasPermission(Permission.ManageResources) || isOwner, (), forbidden)
+          _                    <- EitherT.right(
+                                    bucket.updateUserMeta(resourceId, sanitizedTitle, sanitizedDescription, sanitizedTags, sanitizedVisibility)
+                                  )
         yield ()
       }
 
@@ -146,7 +174,10 @@ private[resources] object ResourceRoutes extends RoutesModule, Logging:
           sanitizedAdd    <- sanitizeTags(dto.tagsToAdd).map(_.toSet.map(Tag.user))
           sanitizedRemove <- sanitizeTags(dto.tagsToRemove).map(_.toSet.map(Tag.user))
           bucket          <- getVisibleBucket(auth, bucketId)
-          _               <- EitherT.right(bucket.updateResourceTags(sanitizedIds, sanitizedAdd, sanitizedRemove))
+          visibleIds      <- EitherT.liftF[IO, BadRequestError | NotFoundError, List[ResourceId]](
+                               sanitizedIds.toList.filterA(id => bucket.getResourceInfo(id).map(_.exists(_.isVisibleTo(auth))))
+                             )
+          _               <- EitherT.right(bucket.updateResourceTags(visibleIds.toSet, sanitizedAdd, sanitizedRemove))
         yield ()
       }
 

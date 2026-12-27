@@ -2,6 +2,7 @@ package nl.amony.modules.search.api
 
 import sttp.tapir.{Codec, CodecFormat}
 
+import nl.amony.modules.auth.api.UserId
 import nl.amony.modules.resources.api.{BucketId, ResourceInfo}
 
 enum SortField:
@@ -23,6 +24,11 @@ object ContentTypeGroup:
       encode
     )
 
+/** Restricts results to public resources plus, when a user id is given, that user's private resources. */
+enum VisibilityAccess:
+  case Unrestricted
+  case PublicOrOwn(userId: Option[UserId])
+
 case class SortOption(field: SortField, direction: SortDirection)
 case class DurationRange(min: Option[Long], max: Option[Long])
 case class ResolutionRange(min: Option[Int], max: Option[Int])
@@ -43,7 +49,9 @@ case class Query(
   untagged: Option[Boolean]           = None,
   streamable: Option[Boolean]         = None,
   noThumbnail: Option[Boolean]        = None,
-  contentTypes: Set[ContentTypeGroup] = Set.empty
+  contentTypes: Set[ContentTypeGroup] = Set.empty,
+  userId: Option[UserId]              = None,
+  visibilityAccess: VisibilityAccess  = VisibilityAccess.Unrestricted
 )
 
 case class SearchResult(offset: Int, total: Int, results: List[ResourceInfo], tags: Map[String, Long])

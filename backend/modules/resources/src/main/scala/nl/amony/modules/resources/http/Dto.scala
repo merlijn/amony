@@ -20,7 +20,8 @@ case class UserMetaDto(
   title: Option[String],
   description: Option[String],
   @customise(required)
-  tags: List[String]
+  tags: List[String],
+  visibility: Option[String] = None
 ) derives Codec, sttp.tapir.Schema
 
 case class BulkTagsUpdateDto(ids: List[String], tagsToRemove: List[String], tagsToAdd: List[String]) derives Codec, sttp.tapir.Schema
@@ -56,6 +57,7 @@ case class ResourceDto(
   contentType: String,
   contentMeta: ResourceMetaDto,
   thumbnailTimestamp: Option[Int],
+  visibility: String               = Visibility.Public.wire,
   contentVersion: String,
   @customise(required)
   clips: List[ClipDto],
@@ -88,7 +90,8 @@ case class ResourceDto(
       timeAdded          = Some(timeAdded),
       title              = title,
       description        = description,
-      thumbnailTimestamp = thumbnailTimestamp
+      thumbnailTimestamp = thumbnailTimestamp,
+      visibility         = Visibility.parse(visibility).getOrElse(Visibility.Public)
     )
   }
 }
@@ -182,6 +185,7 @@ def toDto(resource: ResourceInfo): ResourceDto = {
     contentType        = resource.contentType.getOrElse("application/octet-stream"),
     contentMeta        = contentMeta,
     thumbnailTimestamp = Some(thumbnailTimestamp),
+    visibility         = resource.visibility.wire,
     contentVersion     = ResourceOperation.contentVersion(resource),
     clips              = thumbnailClip.toList,
     fullMeta           = fullMeta

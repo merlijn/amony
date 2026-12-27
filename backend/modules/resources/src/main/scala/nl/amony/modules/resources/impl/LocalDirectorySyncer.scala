@@ -23,7 +23,8 @@ import nl.amony.modules.resources.api.{
   ResourceMoved,
   ResourceMovedAndModified,
   ResourcePath,
-  VideoProperties
+  VideoProperties,
+  Visibility
 }
 import nl.amony.modules.resources.dal.ResourceDatabase
 import nl.amony.modules.resources.util.PartialHash
@@ -102,7 +103,8 @@ final class LocalDirectorySyncer(
         contentMeta        = contentMeta,
         timeAdded          = Some(Instant.now().toEpochMilli),
         timeLastModified   = Some(f.modifiedTime),
-        thumbnailTimestamp = None
+        thumbnailTimestamp = None,
+        visibility         = Visibility.Public
       )
     }.value
 

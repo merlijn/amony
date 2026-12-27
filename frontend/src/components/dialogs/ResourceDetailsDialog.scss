@@ -9,6 +9,21 @@
   }
 }
 
+.owner-filter-link {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: var(--accent-text);
+  cursor: pointer;
+  word-break: break-all;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
 .resource-details-error {
   color: var(--danger-text);
   font-size: 14px;

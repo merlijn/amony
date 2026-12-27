@@ -130,7 +130,7 @@ class ResourceBucketImplSpec extends AnyWordSpecLike with TestContainerForAll wi
         val test =
           for
             _      <- db.insertResource(initial)
-            _      <- bucket.updateUserMeta(initial.resourceId, Some("new title"), Some("new desc"), List("keep", "added"))
+            _      <- bucket.updateUserMeta(initial.resourceId, Some("new title"), Some("new desc"), List("keep", "added"), None)
             stored <- db.getResourceById(bucket.id, initial.resourceId)
           yield
             val expected = initial.copy(

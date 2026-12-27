@@ -40,7 +40,13 @@ trait ResourceBucket {
    */
   def getResourceContent(resourceId: ResourceId): IO[Option[ResourceContent]]
 
-  def updateUserMeta(resourceId: ResourceId, title: Option[String], description: Option[String], tags: List[String]): IO[Unit]
+  def updateUserMeta(
+    resourceId: ResourceId,
+    title: Option[String],
+    description: Option[String],
+    tags: List[String],
+    visibility: Option[Visibility]
+  ): IO[Unit]
 
   /**
    * Adds and removes tags for a given resource. Returns the updated resource info when the resource exists.

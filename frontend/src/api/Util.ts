@@ -142,6 +142,7 @@ export function resourceSelectionToParams(selection: ResourceSelection, offset: 
     streamable: selection.streamable,
     no_thumbnail: selection.noThumbnail || undefined,
     content_type: selection.contentTypes?.length ? selection.contentTypes : undefined,
+    user_id: selection.userId,
     sort: sort,
     as_of: selection.sort.field === "random" ? asOfForSeed(selection.sort.seed) : undefined,
     min_res: resolution?.direction === "min" ? resolution.value : undefined,

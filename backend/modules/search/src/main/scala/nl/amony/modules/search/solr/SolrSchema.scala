@@ -32,4 +32,5 @@ private[search] object SolrSchema:
     //  ("true"/"false") and an absent field means unknown. Revisit if a *_b dynamic field is added.
     val streamable = "streamable_s"
     val userId     = "user_id_s"
+    val visibility = "visibility_s"
   }

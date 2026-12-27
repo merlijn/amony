@@ -15,7 +15,7 @@ import nl.amony.modules.resources.api.*
 import nl.amony.modules.search.SolrConfig
 import nl.amony.modules.search.api.SortDirection.Desc
 import nl.amony.modules.search.api.SortField.*
-import nl.amony.modules.search.api.{ContentTypeGroup, Query, SearchResult, SearchService, SortOption}
+import nl.amony.modules.search.api.{ContentTypeGroup, Query, SearchResult, SearchService, SortOption, VisibilityAccess}
 import nl.amony.modules.search.solr.SolrSchema.*
 import nl.amony.modules.search.solr.SolrSearchService.*
 
@@ -49,6 +49,9 @@ private[search] class SolrSearchService(config: SolrConfig, solr: SolrClient) ex
     val tags               = Option(document.getFieldValues(FieldNames.tags)).map(_.asInstanceOf[java.util.List[String]].asScala).getOrElse(List.empty).toSet
     val userIdString       = document.getFieldValue(FieldNames.userId).asInstanceOf[String]
     val userId             = UserId.parse(userIdString).fold(error => throw new IllegalArgumentException(error), identity)
+    val visibility         = Option(document.getFieldValue(FieldNames.visibility))
+      .flatMap(value => Visibility.parse(value.asInstanceOf[String]))
+      .getOrElse(Visibility.Public)
     val streamable         = Option(document.getFieldValue(FieldNames.streamable))
       .map(_.asInstanceOf[String])
       .flatMap {
@@ -82,7 +85,8 @@ private[search] class SolrSearchService(config: SolrConfig, solr: SolrClient) ex
       title              = title,
       description        = description,
       tags               = tags.map(Tag.user),
-      thumbnailTimestamp = thumbnailTimestamp
+      thumbnailTimestamp = thumbnailTimestamp,
+      visibility         = visibility
     )
   }
 
@@ -122,6 +126,10 @@ private[search] class SolrSearchService(config: SolrConfig, solr: SolrClient) ex
         val escapedBuckets = query.includeBuckets.map(ClientUtils.escapeQueryChars)
         sb.append(s" AND ${FieldNames.bucketId}:(${escapedBuckets.mkString(" OR ")})")
 
+      query.userId.foreach(userId =>
+        sb.append(s" AND ${FieldNames.userId}:${ClientUtils.escapeQueryChars(userId.toString)}")
+      )
+
       if query.untagged.contains(true) then sb.append(s" AND -${FieldNames.tags}:[* TO *]")
 
       query.streamable.foreach(streamable => sb.append(s" AND ${FieldNames.streamable}:$streamable"))
@@ -150,6 +158,18 @@ private[search] class SolrSearchService(config: SolrConfig, solr: SolrClient) ex
     }
 
     solrParams.add(CommonParams.Q, solrQ)
+
+    query.visibilityAccess match
+      case VisibilityAccess.Unrestricted        => ()
+      case VisibilityAccess.PublicOrOwn(userId) =>
+        // NOT(private AND NOT mine): also matches documents indexed before visibility existed, which have no
+        // visibility_s field and are treated as public.
+        val fq = userId match
+          case Some(id) =>
+            s"-(${FieldNames.visibility}:${Visibility.Private.wire} AND -${FieldNames.userId}:${ClientUtils.escapeQueryChars(id.toString)})"
+          case None     =>
+            s"-${FieldNames.visibility}:${Visibility.Private.wire}"
+        solrParams.add(CommonParams.FQ, fq)
     solrParams.add(CommonParams.START, query.offset.getOrElse(0).toString)
     solrParams.add(CommonParams.ROWS, query.n.toString)
     solrParams.add(CommonParams.SORT, solrSort)

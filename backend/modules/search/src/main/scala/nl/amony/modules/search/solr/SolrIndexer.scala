@@ -26,6 +26,7 @@ private[search] class SolrIndexer(config: SolrConfig, solr: SolrClient) extends 
     solrInputDocument.addField(FieldNames.randomB, randomB)
     solrInputDocument.addField(FieldNames.bucketId, resource.bucketId)
     solrInputDocument.addField(FieldNames.userId, resource.userId.toString)
+    solrInputDocument.addField(FieldNames.visibility, resource.visibility.wire)
     solrInputDocument.addField(FieldNames.path, resource.path)
     solrInputDocument.addField(FieldNames.filesize, resource.size)
     solrInputDocument.addField(FieldNames.partialHash, resource.partialHash)
