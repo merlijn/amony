@@ -110,7 +110,7 @@ class DatabaseBucketRegistrySpec extends AnyWordSpecLike with TestContainerForAl
             Database.makePool(dbConfig).use { pool =>
               val bucketsDal = BucketsDal(pool)
               val factory    = (config: ResourceBucketConfig) =>
-                Resource.pure[IO, (ResourceBucketConsumer, ResourceDiscovery, IO[Unit])]((mockBucket(config), mock[ResourceDiscovery], IO.unit))
+                Resource.pure[IO, (ResourceBucketConsumer, IO[Unit])]((mockBucket(config), IO.unit))
 
               for
                 configs <- DatabaseBucketRegistry
@@ -152,9 +152,8 @@ class DatabaseBucketRegistrySpec extends AnyWordSpecLike with TestContainerForAl
                                 active.updateAndGet(m => m.updated(id, m.getOrElse(id, 0) + 1)).flatMap(m => maxSyncs.update(_ max m(id))) >>
                                 IO.never[Unit]).onCancel(active.update(m => m.updated(id, m(id) - 1)))
                 factory   = (config: ResourceBucketConfig) =>
-                              Resource.pure[IO, (ResourceBucketConsumer, ResourceDiscovery, IO[Unit])]((
+                              Resource.pure[IO, (ResourceBucketConsumer, IO[Unit])]((
                                 mockBucket(config),
-                                mock[ResourceDiscovery],
                                 sync(config.id)
                               ))
                 registry  = DatabaseBucketRegistry.resource(bucketConfig("media", defaultPath), bucketsDal, recordingTopic(published), factory)

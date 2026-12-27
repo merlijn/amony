@@ -16,7 +16,6 @@ import nl.amony.modules.resources.api.{
   ResourceAdded,
   ResourceBucketConfig,
   ResourceDeleted,
-  ResourceDiscovery,
   ResourceEvent,
   ResourceFileMetaChanged,
   ResourceInfo,
@@ -39,7 +38,7 @@ final class LocalDirectorySyncer(
   db: ResourceDatabase,
   ops: ResourceOperations,
   bucket: ResourceBucketImpl
-) extends ResourceDiscovery:
+):
 
   private val logger             = scribe.Logger("LocalResourceSyncer")
   private val bucketId: BucketId = BucketId(bucketConfig.id)
@@ -226,7 +225,7 @@ final class LocalDirectorySyncer(
     pollWithRetryOnException().compile.drain
   }
 
-  override def refresh(): IO[Unit] = singleScan().through(_ evalTap bucket.persistEvent).compile.drain
+  def refresh(): IO[Unit] = singleScan().through(_ evalTap bucket.persistEvent).compile.drain
 
   /** Starts polling the directory for changes, unless syncing is disabled. */
   def sync(): IO[Unit] =

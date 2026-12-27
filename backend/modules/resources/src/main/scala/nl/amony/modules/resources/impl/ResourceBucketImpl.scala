@@ -31,6 +31,10 @@ class ResourceBucketImpl(
 ) extends ResourceBucketConsumer,
       Logging {
 
+  private val syncer: Option[LocalDirectorySyncer] = config.storage match
+    case local: LocalDirectoryStorageConfig => Some(LocalDirectorySyncer(config, local, parallelFactor, db, ops, this))
+    case _: S3StorageConfig                 => None
+
   override def getResourceInfo(resourceId: ResourceId): IO[Option[ResourceInfo]] = db.getResourceById(id, resourceId)
 
   override def id: BucketId = BucketId(config.id)
@@ -336,6 +340,12 @@ class ResourceBucketImpl(
           .handleErrorWith(e => IO(logger.warn(s"Staged upload cleanup failed for bucket '$id'", e)))
       )
       .compile.drain
+
+  override def refresh(): IO[Unit] =
+    syncer.fold(IO.unit)(_.refresh())
+
+  def startBackground(): IO[Unit] =
+    syncer.fold(stagedCleanupLoop())(_.sync().both(stagedCleanupLoop()).void)
 
   override def reComputePartialHashes(): IO[Unit] = getAllResources.evalMap { resource =>
     ops.contentPartialHash(ContentLocation.Resource(resource.path)).value.flatMap {

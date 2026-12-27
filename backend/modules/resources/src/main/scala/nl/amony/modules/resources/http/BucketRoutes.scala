@@ -285,7 +285,7 @@ private[resources] object BucketRoutes extends RoutesModule, Logging:
         updated.copy(storage = newS3.copy(secretAccessKey = oldS3.secretAccessKey))
       case _ => updated
 
-  def apply(registry: BucketRegistry, discovery: BucketDiscoveryRegistry, resourceIndex: ResourceIndex)(
+  def apply(registry: BucketRegistry, resourceIndex: ResourceIndex)(
     using apiSecurity: ApiSecurity
   ): ServerEndpoints[IO] =
 
@@ -336,10 +336,10 @@ private[resources] object BucketRoutes extends RoutesModule, Logging:
       }
 
       securedServerLogicT(endpoint = refresh, requiredPermission = Permission.ManageBuckets) { _ => bucketId =>
-        EitherT.fromOptionF(discovery.getDiscovery(bucketId), notFound(bucketId)).flatMap { bucketDiscovery =>
+        withBucket(bucketId) { bucket =>
           EitherT.liftF(
             IO(logger.info(s"Refreshing resources in bucket '$bucketId'")) >>
-              bucketDiscovery.refresh() >>
+              bucket.refresh() >>
               IO(logger.info(s"Finished refreshing resources in bucket '$bucketId'"))
           )
         }
