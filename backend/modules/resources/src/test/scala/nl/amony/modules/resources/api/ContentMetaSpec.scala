@@ -7,10 +7,9 @@ import org.scalatest.wordspec.AnyWordSpecLike
 class ContentMetaSpec extends AnyWordSpecLike with Matchers {
 
   private val existing = ContentMeta(
-    contentType = Some("video/mp4"),
-    streamable  = Some(false),
-    properties  = Some(VideoProperties(1920, 1080, 30f, 5000)),
-    toolScan    = Some(ToolScan("ffprobe/1", Json.obj()))
+    contentType     = Some("video/mp4"),
+    mediaProperties = Some(VideoProperties(1920, 1080, 30f, 5000, streamable = Some(false))),
+    toolScan        = Some(ToolScan("ffprobe/1", Json.obj()))
   )
 
   private def videoToolScan(extra: (String, Json)*): ToolScan = videoToolScanWith(1920, 1080, extra*)
@@ -36,7 +35,7 @@ class ContentMetaSpec extends AnyWordSpecLike with Matchers {
     )
 
   private def videoProperties(toolScan: ToolScan): VideoProperties =
-    ContentProperties.from(toolScan).get.asInstanceOf[VideoProperties]
+    MediaProperties.from(toolScan).get.asInstanceOf[VideoProperties]
 
   "ContentProperties" when {
 
@@ -103,19 +102,28 @@ class ContentMetaSpec extends AnyWordSpecLike with Matchers {
 
       "replace the scan and properties when a fresh scan succeeds" in {
         val fresh = ContentMeta(
-          contentType = Some("video/mp4"),
-          streamable  = Some(true),
-          properties  = Some(VideoProperties(1280, 720, 25f, 6000)),
-          toolScan    = Some(ToolScan("ffprobe/2", Json.obj()))
+          contentType     = Some("video/mp4"),
+          mediaProperties = Some(VideoProperties(1280, 720, 25f, 6000, streamable = Some(true))),
+          toolScan        = Some(ToolScan("ffprobe/2", Json.obj()))
         )
 
         existing.updatedWith(fresh) shouldBe fresh
       }
 
-      "keep the existing scan when a fresh scan yields no tool output" in {
-        val fresh = ContentMeta(contentType = Some("video/mp4"), streamable = Some(true))
+      "keep the existing scan and properties when a fresh scan yields no tool output" in {
+        val fresh = ContentMeta(contentType = Some("video/mp4"))
 
-        existing.updatedWith(fresh) shouldBe existing.copy(streamable = Some(true))
+        existing.updatedWith(fresh) shouldBe existing
+      }
+
+      "keep the existing streamability when a fresh scan does not report it" in {
+        val fresh = ContentMeta(
+          contentType     = Some("video/mp4"),
+          mediaProperties = Some(VideoProperties(1280, 720, 25f, 6000)),
+          toolScan        = Some(ToolScan("ffprobe/2", Json.obj()))
+        )
+
+        existing.updatedWith(fresh) shouldBe fresh.copy(mediaProperties = Some(VideoProperties(1280, 720, 25f, 6000, streamable = Some(false))))
       }
 
       "replace the metadata when the content type changes" in {

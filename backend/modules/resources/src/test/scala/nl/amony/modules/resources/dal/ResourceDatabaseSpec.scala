@@ -47,7 +47,27 @@ class ResourceDatabaseSpec extends AnyWordSpecLike with TestContainerForAll with
   def randomString  = Random.alphanumeric.take(8).mkString
   def nextTimestamp = Math.max(0, Random.nextInt())
 
+  private val videoToolScan = ToolScan(
+    "ffprobe/1",
+    Json.obj(
+      "streams" -> Json.arr(
+        Json.obj(
+          "index"          -> Json.fromInt(0),
+          "codec_name"     -> Json.fromString("h264"),
+          "codec_type"     -> Json.fromString("video"),
+          "width"          -> Json.fromInt(1920),
+          "height"         -> Json.fromInt(1080),
+          "duration"       -> Json.fromString("10.0"),
+          "avg_frame_rate" -> Json.fromString("30/1")
+        )
+      )
+    )
+  )
+
+  private val scannedVideoMeta = ContentMeta.scanned(videoToolScan).copy(contentType = Some("video/mp4"))
+
   def genResource(): ResourceInfo =
+    val streamable           = List[Option[Boolean]](Some(true), Some(false), None)(Random.nextInt(3))
     ResourceInfo(
       bucketId           = BucketId(UUID.randomUUID().toString),
       resourceId         = ResourceId(UUID.randomUUID().toString),
@@ -57,7 +77,10 @@ class ResourceDatabaseSpec extends AnyWordSpecLike with TestContainerForAll with
       fullHash           = Some(randomString),
       fileKey            = Some(randomString),
       size               = Random.nextLong(),
-      contentMeta        = ContentMeta(streamable = List[Option[Boolean]](Some(true), Some(false), None)(Random.nextInt(3))),
+      contentMeta        = scannedVideoMeta.copy(mediaProperties = scannedVideoMeta.mediaProperties.map {
+        case video: VideoProperties => video.copy(streamable = streamable)
+        case other                  => other
+      }),
       tags               = Set.fill(Random.nextInt(5))(Tag.user(randomTag)),
       timeAdded          = Some(nextTimestamp),
       timeLastModified   = Some(nextTimestamp),
@@ -306,7 +329,7 @@ class ResourceDatabaseSpec extends AnyWordSpecLike with TestContainerForAll with
 
   def unparsableContentMetaTest(db: ResourceDatabase): IO[Unit] = {
     val scan     = ToolScan("unknown-tool/1", Json.obj("output" -> Json.fromString("raw")))
-    val resource = genResource().copy(contentMeta = ContentMeta.scanned(scan).copy(contentType = Some("video/mp4"), streamable = Some(true)))
+    val resource = genResource().copy(contentMeta = ContentMeta.scanned(scan).copy(contentType = Some("video/mp4")))
 
     for
       _      <- db.insertResource(resource)
@@ -317,7 +340,7 @@ class ResourceDatabaseSpec extends AnyWordSpecLike with TestContainerForAll with
       stored.flatMap(_.basicContentProperties) shouldBe None
       stored.flatMap(_.contentMeta.toolScan) shouldBe Some(scan)
       stored.flatMap(_.contentType) shouldBe Some("video/mp4")
-      stored.flatMap(_.contentMeta.streamable) shouldBe Some(true)
+      stored.flatMap(_.streamable) shouldBe None
       after.flatMap(_.contentMeta.toolScan) shouldBe Some(scan)
     }
   }

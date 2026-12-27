@@ -71,7 +71,19 @@ case class ResourceDto(
       path               = ResourcePath(path),
       partialHash        = partialHash,
       size               = sizeInBytes,
-      contentMeta        = ContentMeta(contentType = Some(contentType), streamable = contentMeta.streamable),
+      contentMeta        = ContentMeta(
+        contentType     = Some(contentType),
+        mediaProperties = Option.when(contentType.startsWith("video/"))(
+          VideoProperties(
+            width            = contentMeta.width,
+            height           = contentMeta.height,
+            fps              = contentMeta.fps,
+            durationInMillis = contentMeta.duration.toInt,
+            codec            = contentMeta.codec,
+            streamable       = contentMeta.streamable
+          )
+        )
+      ),
       tags               = tags.toSet.map(Tag.user),
       timeAdded          = Some(timeAdded),
       title              = title,
@@ -118,14 +130,18 @@ def toDto(resource: ResourceInfo): ResourceDto = {
   // Thumbnail timestamp: use saved value, fall back to 1/3 of duration
   val thumbnailTimestamp: Int = resource.thumbnailTimestamp.getOrElse(durationInMillis / 3)
 
-  // `None` (unknown / not a video) is reported as no value, so clients only flag a container they know is not streamable.
-  val streamable: Option[Boolean] = resource.streamable
-
   val contentMeta: ResourceMetaDto = resource.basicContentProperties match {
     case Some(ImageProperties(width, height, _)) => ResourceMetaDto(width = width, height = height, duration = 0, fps = 0, codec = None)
 
-    case Some(VideoProperties(width, height, fps, duration, codec, _)) =>
-      ResourceMetaDto(width = width, height = height, duration = duration, fps = fps, codec = codec, streamable = streamable)
+    case Some(video: VideoProperties) =>
+      ResourceMetaDto(
+        width      = video.width,
+        height     = video.height,
+        duration   = video.durationInMillis,
+        fps        = video.fps,
+        codec      = video.codec,
+        streamable = video.streamable
+      )
 
     case None => ResourceMetaDto(width = 0, height = 0, duration = 0, fps = 0, codec = None)
   }

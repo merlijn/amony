@@ -11,12 +11,9 @@ import sttp.tapir.AnyEndpoint
 
 import nl.amony.modules.auth.api.ApiSecurity
 import nl.amony.modules.resources.api.{
-  BucketDiscoveryRegistry,
-  BucketId,
   BucketRegistry,
   CacheScope,
   LocalDirectoryStorageConfig,
-  ResourceDiscovery,
   ResourceEvent,
   ResourceIndex,
   ResourceJob,
@@ -28,12 +25,11 @@ import nl.amony.modules.resources.api.{
 import nl.amony.modules.resources.dal.{BucketsDal, ResourceDatabase}
 import nl.amony.modules.resources.http.{BucketRoutes, CollectionRoutes, ResourceContentRoutes, ResourceRoutes}
 import nl.amony.modules.resources.impl.{
-  DatabaseResourceEventStore,
-  FileOperations,
   LocalDirectoryStore,
-  LocalDirectorySyncer,
   ResourceBucketImpl,
+  ResourceOperations,
   ResourceProcessor,
+  ResourceStore,
   S3ResourceStore
 }
 import nl.amony.platform.messagebus.{JobBus, MessageTopic}
@@ -48,7 +44,6 @@ import nl.amony.platform.tapir.ServerEndpoints
 class ResourceModule(
   private val resourceDatabase: ResourceDatabase,
   val bucketRegistry: BucketRegistry,
-  val bucketDiscovery: BucketDiscoveryRegistry,
   val thumbResolutions: ThumbnailResolutions,
   val thumbFormats: ThumbnailFormats,
   val thumbTiles: ThumbnailTiles,
@@ -58,7 +53,7 @@ class ResourceModule(
 
   /** The Tapir endpoints of the module. */
   def routes(resourceIndex: ResourceIndex)(using apiSecurity: ApiSecurity): ServerEndpoints[IO] =
-    BucketRoutes.apply(bucketRegistry, bucketDiscovery, resourceIndex) ++
+    BucketRoutes.apply(bucketRegistry, resourceIndex) ++
       CollectionRoutes.apply(resourceDatabase, bucketRegistry) ++
       ResourceRoutes.apply(bucketRegistry)
 
@@ -91,57 +86,30 @@ object ResourceModule:
     val resourceDatabase = ResourceDatabase(databasePool)
 
     def bucketFactory(processLimiter: ProcessLimiter): BucketFactory = bucketConfig =>
-      bucketConfig.storage match
-        case localStorage: LocalDirectoryStorageConfig =>
-          Resource.eval(IO {
-            val store     = LocalDirectoryStore(localStorage)
-            val ops       = new FileOperations(
-              config.parallelFactor,
-              thumbFormats,
-              thumbResolutions,
-              processSettings,
-              processLimiter,
-              store
-            )
-            val events    = DatabaseResourceEventStore(BucketId(bucketConfig.id), resourceDatabase, eventTopic)
-            val syncer    = LocalDirectorySyncer(bucketConfig, localStorage, config.parallelFactor, resourceDatabase, ops, events)
-            val bucket    = ResourceBucketImpl(
-              bucketConfig,
-              config.parallelFactor,
-              resourceDatabase,
-              eventTopic,
-              ops,
-              store,
-              events,
-              jobBus
-            )
-            val startSync = syncer.sync().both(bucket.stagedCleanupLoop()).void
-            (bucket, syncer, startSync)
-          })
+      val storeResource: Resource[IO, ResourceStore] = bucketConfig.storage match
+        case localStorage: LocalDirectoryStorageConfig => Resource.pure(LocalDirectoryStore(localStorage))
+        case s3Storage: S3StorageConfig                => S3ResourceStore.resource(s3Storage)
 
-        case s3Storage: S3StorageConfig =>
-          S3ResourceStore.resource(s3Storage).map { store =>
-            val ops    = new FileOperations(
-              config.parallelFactor,
-              thumbFormats,
-              thumbResolutions,
-              processSettings,
-              processLimiter,
-              store
-            )
-            val events = DatabaseResourceEventStore(BucketId(bucketConfig.id), resourceDatabase, eventTopic)
-            val bucket = ResourceBucketImpl(
-              bucketConfig,
-              config.parallelFactor,
-              resourceDatabase,
-              eventTopic,
-              ops,
-              store,
-              events,
-              jobBus
-            )
-            (bucket, ResourceDiscovery.noop, bucket.stagedCleanupLoop())
-          }
+      storeResource.map { store =>
+        val ops    = new ResourceOperations(
+          config.parallelFactor,
+          thumbFormats,
+          thumbResolutions,
+          processSettings,
+          processLimiter,
+          store
+        )
+        val bucket = ResourceBucketImpl(
+          bucketConfig,
+          config.parallelFactor,
+          resourceDatabase,
+          eventTopic,
+          ops,
+          store,
+          jobBus
+        )
+        (bucket, bucket.startBackground())
+      }
 
     for
       processLimiter   <- ProcessLimiter.resource(processSettings)
@@ -153,7 +121,6 @@ object ResourceModule:
                           )
       module            = new ResourceModule(
                             resourceDatabase,
-                            bucketRegistry,
                             bucketRegistry,
                             thumbResolutions,
                             thumbFormats,

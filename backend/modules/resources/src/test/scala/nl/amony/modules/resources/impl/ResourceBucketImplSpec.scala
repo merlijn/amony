@@ -98,9 +98,8 @@ class ResourceBucketImplSpec extends AnyWordSpecLike with TestContainerForAll wi
   ): ResourceBucketImpl =
     val topic      = recordingTopic(published)
     val store      = LocalDirectoryStore(config.storage.asInstanceOf[LocalDirectoryStorageConfig])
-    val events     = DatabaseResourceEventStore(BucketId(config.id), db, topic)
     val operations = ops.getOrElse(mock[ResourceOperations](RETURNS_DEFAULTS))
-    ResourceBucketImpl(config, 2, db, topic, operations, store, events, mock[JobBus[ResourceJob]](RETURNS_DEFAULTS))
+    ResourceBucketImpl(config, 2, db, topic, operations, store, mock[JobBus[ResourceJob]](RETURNS_DEFAULTS))
 
   private def newResource(bucketId: BucketId, path: String = "video.mp4"): ResourceInfo =
     ResourceInfo(
@@ -263,7 +262,6 @@ class ResourceBucketImplSpec extends AnyWordSpecLike with TestContainerForAll wi
         mock[MessageTopic[ResourceEvent]](RETURNS_DEFAULTS),
         ops,
         store,
-        mock[ResourceEventStore](RETURNS_DEFAULTS),
         mock[JobBus[ResourceJob]](RETURNS_DEFAULTS)
       )
 
@@ -314,6 +312,33 @@ class ResourceBucketImplSpec extends AnyWordSpecLike with TestContainerForAll wi
         test.timeout(5.seconds)
       }.unsafeRunSync()
     }
+    "reject an upload when video metadata cannot be read" in {
+      val ops   = mock[ResourceOperations](RETURNS_DEFAULTS)
+      val db    = mock[ResourceDatabase](RETURNS_DEFAULTS)
+      val store = mock[ResourceStore](RETURNS_DEFAULTS)
+      ops.contentMeta(any[ContentLocation]) returns EitherT.pure[IO, ContentUnreadable](ContentMeta(contentType = Some("video/mp4")))
+      store.pathForUpload(any[ResourceId], any[String]) returns ResourcePath("broken.mp4")
+      store.delete(any[StoreKey]) returns IO.unit
+      db.deleteStagedUpload(any[BucketId], any[ResourcePath])(using any[Option[Session[IO]]]) returns IO.unit
+
+      val config = localConfig(s"bucket-${UUID.randomUUID()}", Files.createTempDirectory("amony-bucket-spec"))
+      val bucket = ResourceBucketImpl(
+        config,
+        1,
+        db,
+        mock[MessageTopic[ResourceEvent]](RETURNS_DEFAULTS),
+        ops,
+        store,
+        mock[JobBus[ResourceJob]](RETURNS_DEFAULTS)
+      )
+
+      val result = bucket
+        .uploadResource(UserId.system, "broken.mp4", Stream.emits("not a video".getBytes).covary[IO])
+        .unsafeRunSync()
+
+      result shouldBe Left(UploadError.InvalidContent("Uploaded video 'broken.mp4' could not be read"))
+    }
+
     "clean up expired staged uploads from storage and database" in withContainers { container =>
       Database.makePool(dbConfig(container)).use { pool =>
         val dir       = Files.createTempDirectory("amony-bucket-spec")
@@ -336,6 +361,32 @@ class ResourceBucketImplSpec extends AnyWordSpecLike with TestContainerForAll wi
           yield
             cleanedStaged shouldBe false
             Files.exists(file) shouldBe false
+
+        test.timeout(5.seconds)
+      }.unsafeRunSync()
+    }
+
+    "update the database row and publish the event when persisting ResourceMovedAndModified" in withContainers { container =>
+      Database.makePool(dbConfig(container)).use { pool =>
+        val dir       = Files.createTempDirectory("amony-bucket-spec")
+        val cfg       = localConfig(s"bucket-${UUID.randomUUID()}", dir)
+        val db        = ResourceDatabase(pool)
+        val published = new AtomicReference(List.empty[ResourceEvent])
+        val bucket    = makeBucket(cfg, db, published)
+        val res       = newResource(bucket.id, "old.mp4")
+        val updated   = res.copy(path = ResourcePath("new.mp4"))
+        val event     = ResourceMovedAndModified(res.resourceId, ResourcePath("old.mp4"), ResourcePath("new.mp4"), updated)
+
+        val test =
+          for
+            _      <- db.insertResource(res)
+            _      <- bucket.persistEvent(event)
+            oldRow <- db.getResourceByPath(bucket.id, ResourcePath("old.mp4"))
+            newRow <- db.getResourceByPath(bucket.id, ResourcePath("new.mp4"))
+          yield
+            oldRow shouldBe None
+            newRow shouldBe Some(updated)
+            published.get() shouldBe List(event)
 
         test.timeout(5.seconds)
       }.unsafeRunSync()

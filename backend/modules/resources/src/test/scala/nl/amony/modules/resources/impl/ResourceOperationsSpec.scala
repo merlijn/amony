@@ -20,7 +20,7 @@ class ResourceOperationsSpec extends AnyWordSpecLike with Matchers:
   given Meter[IO]  = Meter.noop[IO]
   given Tracer[IO] = Tracer.noop[IO]
 
-  private def ops(dir: java.nio.file.Path): FileOperations =
+  private def ops(dir: java.nio.file.Path): ResourceOperations =
     val storage = LocalDirectoryStorageConfig(
       path               = dir,
       sync               = ScanConfig(
@@ -34,7 +34,7 @@ class ResourceOperationsSpec extends AnyWordSpecLike with Matchers:
       relativeUploadPath = java.nio.file.Path.of("_upload")
     )
     val store   = LocalDirectoryStore(storage)
-    FileOperations(
+    ResourceOperations(
       1,
       ThumbnailFormats(List(ImageFormat.Webp)),
       ThumbnailResolutions(List(512), 512, 64),
@@ -53,7 +53,7 @@ class ResourceOperationsSpec extends AnyWordSpecLike with Matchers:
       size        = 1L
     )
 
-  "FileOperations" when {
+  "ResourceOperations" when {
 
     "deriving a resource" should {
 
@@ -81,7 +81,7 @@ class ResourceOperationsSpec extends AnyWordSpecLike with Matchers:
           relativeUploadPath = java.nio.file.Path.of("_upload")
         )
         val store      = LocalDirectoryStore(storage)
-        val operations = FileOperations(
+        val operations = ResourceOperations(
           1,
           ThumbnailFormats(List(ImageFormat.Webp)),
           ThumbnailResolutions(List(512), 512, 64),

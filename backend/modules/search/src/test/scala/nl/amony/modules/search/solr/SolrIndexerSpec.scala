@@ -39,9 +39,8 @@ class SolrIndexerSpec extends AnyWordSpecLike with Matchers {
           partialHash        = "partial-hash",
           fileKey            = Some("(dev=1,ino=2)"),
           contentMeta        = ContentMeta.indexed(
-            properties  = Some(VideoProperties(1920, 1080, 30.0f, 9000, Some("h264"))),
-            contentType = Some("video/mp4"),
-            streamable  = Some(true)
+            mediaProperties = Some(VideoProperties(1920, 1080, 30.0f, 9000, Some("h264"), streamable = Some(true))),
+            contentType     = Some("video/mp4")
           ),
           timeAdded          = Some(1000L),
           timeLastModified   = Some(2000L),
@@ -58,7 +57,7 @@ class SolrIndexerSpec extends AnyWordSpecLike with Matchers {
         roundtripped.timeLastModified shouldBe resource.timeLastModified
         roundtripped.basicContentProperties shouldBe resource.basicContentProperties
         roundtripped.contentType shouldBe resource.contentType
-        roundtripped.contentMeta.streamable shouldBe resource.contentMeta.streamable
+        roundtripped.streamable shouldBe resource.streamable
         roundtripped.contentMeta.toolScan shouldBe None
         ResourceOperation.contentVersion(roundtripped) shouldBe ResourceOperation.contentVersion(resource)
       }

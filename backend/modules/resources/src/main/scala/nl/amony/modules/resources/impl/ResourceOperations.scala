@@ -33,23 +33,6 @@ enum ContentLocation:
 /** Result of remuxing a resource for progressive streaming: its target path and updated partial hash. */
 final case class RemuxResult(targetPath: ResourcePath, partialHash: String)
 
-/** Operations on the content of a bucket. */
-trait ResourceOperations:
-
-  def contentMeta(location: ContentLocation): EitherT[IO, ContentUnreadable, ContentMeta]
-
-  def contentPartialHash(location: ContentLocation): EitherT[IO, ContentUnreadable, String]
-
-  def isStreamable(location: ContentLocation, contentType: Option[String]): EitherT[IO, ContentUnreadable, Option[Boolean]]
-
-  def normalizeUpload(file: Path, container: VideoContainer): EitherT[IO, StreamabilityError, Unit]
-
-  def remuxForStreaming(info: ResourceInfo, targetPath: ResourcePath): EitherT[IO, StreamabilityError, Option[RemuxResult]]
-
-  def derivedResource(info: ResourceInfo, operation: ResourceOperation): EitherT[IO, DerivedResourceError, ResourceContent]
-
-  def generatePreviews(info: ResourceInfo): IO[Unit]
-
 final case class ContentUnreadable(location: ContentLocation, cause: Throwable):
   def message: String = s"Failed to read content of ${location.display}: ${Option(cause.getMessage).getOrElse(cause.getClass.getName)}"
 
@@ -61,14 +44,15 @@ enum DerivedResourceError:
     case InvalidPath(resourceId, reason) => s"Ignoring resource '$resourceId' with invalid path: $reason"
     case SourceMissing(resourceId, path) => s"Resource '$resourceId' was found in the database but no file exists: $path"
 
-final class FileOperations(
+/** Operations on the content of a bucket. */
+final class ResourceOperations(
   parallelFactor: Int,
   formats: ThumbnailFormats,
   resolutions: ThumbnailResolutions,
   processSettings: ProcessSettings,
   processLimiter: ProcessLimiter,
   store: ResourceStore
-)(using meter: Meter[IO], tracer: Tracer[IO]) extends ResourceOperations, Logging {
+)(using meter: Meter[IO], tracer: Tracer[IO]) extends Logging {
 
   private given runner: ProcessRunner = new ProcessRunner(processSettings, processLimiter)
   private val tika                    = new Tika()
@@ -109,22 +93,26 @@ final class FileOperations(
         IO.blocking(Using.resource(uri.toURL.openStream())(stream => tika.detect(stream, location.display)))
     EitherT(detect.attempt.map(_.left.map(ContentUnreadable(location, _))))
 
-  override def contentMeta(location: ContentLocation): EitherT[IO, ContentUnreadable, ContentMeta] =
+  def contentMeta(location: ContentLocation): EitherT[IO, ContentUnreadable, ContentMeta] =
     for
       source      <- mediaSourceOf(location)
       contentType <- contentTypeFor(location, source)
       scan        <- EitherT.liftF(toolScanForSource(source, contentType))
       streamable  <- EitherT.liftF(streamableOf(source, Some(contentType)))
-    yield scan.map(ContentMeta.scanned).getOrElse(ContentMeta.empty)
-      .copy(contentType = Some(contentType), streamable = streamable)
+    yield
+      val meta = scan.map(ContentMeta.scanned).getOrElse(ContentMeta.empty).copy(contentType = Some(contentType))
+      meta.copy(mediaProperties = meta.mediaProperties.map {
+        case video: VideoProperties => video.copy(streamable = streamable)
+        case other                  => other
+      })
 
-  override def contentPartialHash(location: ContentLocation): EitherT[IO, ContentUnreadable, String] =
+  def contentPartialHash(location: ContentLocation): EitherT[IO, ContentUnreadable, String] =
     for
       path <- localPathOf(location)
       hash <- EitherT(PartialHash.createHash(path).attempt.map(_.left.map(ContentUnreadable(location, _))))
     yield hash
 
-  override def isStreamable(location: ContentLocation, contentType: Option[String]): EitherT[IO, ContentUnreadable, Option[Boolean]] =
+  def isStreamable(location: ContentLocation, contentType: Option[String]): EitherT[IO, ContentUnreadable, Option[Boolean]] =
     for
       source     <- mediaSourceOf(location)
       streamable <- EitherT.liftF(streamableOf(source, contentType))
@@ -149,7 +137,7 @@ final class FileOperations(
   private def addFastStart(source: MediaSource, container: VideoContainer, outputFile: Path): IO[Path] =
     FFMpeg.addFastStart(source.toUri, containerFormat(container), outputFile)
 
-  override def normalizeUpload(file: Path, container: VideoContainer): EitherT[IO, StreamabilityError, Unit] =
+  def normalizeUpload(file: Path, container: VideoContainer): EitherT[IO, StreamabilityError, Unit] =
     EitherT(
       tempFile("amony-normalize-", s".${container.extension}").use { normalized =>
         for
@@ -177,7 +165,7 @@ final class FileOperations(
       }
     else IO.pure(None)
 
-  override def remuxForStreaming(info: ResourceInfo, targetPath: ResourcePath): EitherT[IO, StreamabilityError, Option[RemuxResult]] =
+  def remuxForStreaming(info: ResourceInfo, targetPath: ResourcePath): EitherT[IO, StreamabilityError, Option[RemuxResult]] =
     for
       _         <- EitherT.fromEither[IO](ResourcePath.fromString(info.path)).leftMap(message => StreamabilityError.FixFailed(info.path, message))
       _         <- EitherT.fromEither[IO](ResourcePath.fromString(targetPath)).leftMap(message => StreamabilityError.FixFailed(info.path, message))
@@ -217,7 +205,7 @@ final class FileOperations(
   private def previewETag(info: ResourceInfo, key: StoreKey.Derived): String =
     ETag.of(info.partialHash, key.name, formats.settingsFingerprint, ResourceOperation.previewRecipeVersion.toString)
 
-  override def derivedResource(info: ResourceInfo, operation: ResourceOperation): EitherT[IO, DerivedResourceError, ResourceContent] =
+  def derivedResource(info: ResourceInfo, operation: ResourceOperation): EitherT[IO, DerivedResourceError, ResourceContent] =
     for
       _       <- EitherT.fromEither[IO](ResourcePath.fromString(info.path)).leftMap(reason => DerivedResourceError.InvalidPath(info.resourceId, reason))
       key      = StoreKey.derived(info.resourceId, ResourceOperation.contentVersion(info), operation)
@@ -357,7 +345,7 @@ final class FileOperations(
         case Right(_)    => IO.unit
       }
 
-  override def generatePreviews(info: ResourceInfo): IO[Unit] =
+  def generatePreviews(info: ResourceInfo): IO[Unit] =
     fs2.Stream.emits(previewOperations(info))
       .parEvalMap(parallelFactor)(runPreviewOperation(info, _))
       .compile.drain

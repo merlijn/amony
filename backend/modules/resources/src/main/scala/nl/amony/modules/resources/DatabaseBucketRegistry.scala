@@ -13,8 +13,8 @@ import nl.amony.modules.resources.dal.BucketsDal
 import nl.amony.modules.resources.impl.{BucketConsumerRegistry, ResourceBucketConsumer}
 import nl.amony.platform.messagebus.MessageTopic
 
-/** Creates a bucket from its configuration, together with its discovery process and background (sync) process. */
-type BucketFactory = ResourceBucketConfig => Resource[IO, (ResourceBucketConsumer, ResourceDiscovery, IO[Unit])]
+/** Creates a bucket from its configuration, together with its background (sync) process. */
+type BucketFactory = ResourceBucketConfig => Resource[IO, (ResourceBucketConsumer, IO[Unit])]
 
 object DatabaseBucketRegistry extends Logging:
 
@@ -40,7 +40,6 @@ object DatabaseBucketRegistry extends Logging:
   private case class RunningBucket(
     stored: StoredBucket,
     bucket: ResourceBucketConsumer,
-    discovery: ResourceDiscovery,
     fiber: Fiber[IO, Throwable, Unit],
     release: IO[Unit]
   ):
@@ -55,7 +54,7 @@ object DatabaseBucketRegistry extends Logging:
     bucketsDal: BucketsDal,
     eventTopic: MessageTopic[ResourceEvent],
     factory: BucketFactory
-  ): Resource[IO, BucketRegistry & BucketConsumerRegistry & BucketDiscoveryRegistry] =
+  ): Resource[IO, BucketRegistry & BucketConsumerRegistry] =
     for
       supervisor <- Supervisor[IO]
       running    <- Resource.make(Ref.of[IO, Map[BucketId, RunningBucket]](Map.empty))(ref =>
@@ -82,8 +81,7 @@ object DatabaseBucketRegistry extends Logging:
     supervisor: Supervisor[IO],
     running: Ref[IO, Map[BucketId, RunningBucket]]
   ) extends BucketRegistry,
-        BucketConsumerRegistry,
-        BucketDiscoveryRegistry:
+        BucketConsumerRegistry:
 
     /**
      * Starts the bucket and replaces the running instance, unless that one has a more recent configuration. The
@@ -93,22 +91,22 @@ object DatabaseBucketRegistry extends Logging:
     private[DatabaseBucketRegistry] def install(stored: StoredBucket): IO[Unit] =
       val bucketId = BucketId(stored.config.id)
       for
-        started                          <- Deferred[IO, Unit]
-        ((bucket, discovery, bg), close) <- factory(stored.config).allocated
-        fiber                            <- supervisor.supervise(
-                                              started.get >> bg.handleErrorWith(e =>
-                                                IO(logger.error(s"Background process of bucket '$bucketId' failed", e))
-                                              )
-                                            )
-        replaced                         <- running.modify { buckets =>
-                                              buckets.get(bucketId) match
-                                                case Some(current) if current.stored.updatedAt.isAfter(stored.updatedAt) => (buckets, None)
-                                                case current                                                             =>
-                                                  (buckets.updated(bucketId, RunningBucket(stored, bucket, discovery, fiber, close)), Some(current))
-                                            }
-        _                                <- replaced match
-                                              case None           => fiber.cancel.guarantee(close)
-                                              case Some(previous) => previous.traverse_(_.stop) >> started.complete(()).void
+        started               <- Deferred[IO, Unit]
+        ((bucket, bg), close) <- factory(stored.config).allocated
+        fiber                 <- supervisor.supervise(
+                                   started.get >> bg.handleErrorWith(e =>
+                                     IO(logger.error(s"Background process of bucket '$bucketId' failed", e))
+                                   )
+                                 )
+        replaced              <- running.modify { buckets =>
+                                   buckets.get(bucketId) match
+                                     case Some(current) if current.stored.updatedAt.isAfter(stored.updatedAt) => (buckets, None)
+                                     case current                                                             =>
+                                       (buckets.updated(bucketId, RunningBucket(stored, bucket, fiber, close)), Some(current))
+                                 }
+        _                     <- replaced match
+                                   case None           => fiber.cancel.guarantee(close)
+                                   case Some(previous) => previous.traverse_(_.stop) >> started.complete(()).void
       yield ()
 
     private def uninstall(bucketId: BucketId): IO[Unit] =
@@ -148,9 +146,6 @@ object DatabaseBucketRegistry extends Logging:
 
     override def getConsumer(bucketId: BucketId): IO[Option[ResourceBucketConsumer]] =
       running.get.map(_.get(bucketId).map(_.bucket))
-
-    override def getDiscovery(bucketId: BucketId): IO[Option[ResourceDiscovery]] =
-      running.get.map(_.get(bucketId).map(_.discovery))
 
     override def all: IO[List[ResourceBucket]] = running.get.map(_.values.map(_.bucket).toList.sortBy(_.id))
 

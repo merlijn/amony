@@ -32,7 +32,10 @@ class ResourceJobSpec extends AnyWordSpecLike with Matchers:
           path        = ResourcePath("abc123.mp4"),
           title       = Some("video"),
           partialHash = "ph1_test",
-          contentMeta = ContentMeta(contentType = Some("video/mp4"), streamable = Some(true))
+          contentMeta = ContentMeta(
+            contentType     = Some("video/mp4"),
+            mediaProperties = Some(VideoProperties(1920, 1080, 30f, 5000, streamable = Some(true)))
+          )
         )
         io.circe.parser.decode[ResourceJob](job.asJson.noSpaces) shouldBe Right(job)
       }
