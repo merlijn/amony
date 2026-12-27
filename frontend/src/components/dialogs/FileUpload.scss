@@ -1,64 +1,156 @@
 @use 'src/App.scss' as *;
 
-.file-upload-tab-content {
-  min-width: 340px;
-  padding-bottom: 50px;
+// The outer window (dialog-content-window) gives this dialog the same fixed
+// size as the settings dialog; the list below scrolls inside it instead of
+// growing the dialog.
+.file-upload-dialog {
+  overflow: hidden;
+
+  .modal-dialog-content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+}
+
+.file-upload {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.file-upload-tabs {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.file-upload-tab-content[data-state="active"] {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.file-upload-select-row {
+  display: flex;
+  gap: var(--space-6);
+  align-items: stretch;
+}
+
+.file-upload-upload-button {
+  flex: none;
 }
 
 .file-upload-input {
-  @extend .hover-pointer;
-
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   padding: var(--space-4);
   border: 1px dashed var(--border-secondary);
   border-radius: 4px;
   background-color: var(--bg-primary);
   color: var(--text-primary);
+  cursor: pointer;
+
+  &::file-selector-button,
+  &::-webkit-file-upload-button {
+    cursor: pointer;
+    font: inherit;
+    color: inherit;
+  }
 
   &:disabled {
     opacity: 0.6;
     cursor: not-allowed;
+
+    &::file-selector-button,
+    &::-webkit-file-upload-button {
+      cursor: not-allowed;
+    }
   }
 }
 
-.progress-container {
+.file-upload-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  list-style: none;
+  margin: 0;
+  padding: var(--space-6) 0 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.file-upload-item {
+  flex: none;
   display: flex;
   align-items: center;
   gap: var(--space-6);
-
-  .progress-bar {
-    flex: 1;
-    height: 8px;
-    background-color: var(--bg-tertiary);
-    border-radius: 4px;
-    overflow: hidden;
-
-    .progress-fill {
-      height: 100%;
-      background-color: var(--bg-active);
-      transition: width 0.2s ease;
-    }
-  }
-
-  .progress-text {
-    font-size: 0.85em;
-    color: var(--text-secondary);
-    min-width: 40px;
-  }
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border-secondary);
 }
 
-.feedback {
-  padding: var(--space-2) var(--space-4);
-  border-radius: 4px;
-  font-size: 0.9em;
+.file-upload-thumbnail {
+  width: 54px;
+  height: 36px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 3px;
+  overflow: hidden;
+  background-color: var(--bg-tertiary);
+  color: var(--text-muted);
+  font-size: 18px;
+}
 
-  &.feedback-success {
-    background-color: var(--success-surface);
+.file-upload-thumbnail-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.file-upload-item-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.file-upload-item-status {
+  flex: none;
+  min-width: 110px;
+  text-align: right;
+  font-size: 0.9em;
+  color: var(--text-secondary);
+
+  &--pending {
+    color: var(--text-muted);
+  }
+
+  &--uploading {
+    color: var(--accent-text);
+  }
+
+  &--done {
     color: var(--success-text);
   }
 
-  &.feedback-error {
-    background-color: var(--danger-surface);
+  &--error {
     color: var(--danger-text);
   }
+}
+
+.file-upload-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: var(--space-6);
 }
