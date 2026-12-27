@@ -98,9 +98,8 @@ class ResourceBucketImplSpec extends AnyWordSpecLike with TestContainerForAll wi
   ): ResourceBucketImpl =
     val topic      = recordingTopic(published)
     val store      = LocalDirectoryStore(config.storage.asInstanceOf[LocalDirectoryStorageConfig])
-    val events     = ResourceEventProcessor(BucketId(config.id), db, topic)
     val operations = ops.getOrElse(mock[ResourceOperations](RETURNS_DEFAULTS))
-    ResourceBucketImpl(config, 2, db, topic, operations, store, events, mock[JobBus[ResourceJob]](RETURNS_DEFAULTS))
+    ResourceBucketImpl(config, 2, db, topic, operations, store, mock[JobBus[ResourceJob]](RETURNS_DEFAULTS))
 
   private def newResource(bucketId: BucketId, path: String = "video.mp4"): ResourceInfo =
     ResourceInfo(
@@ -263,7 +262,6 @@ class ResourceBucketImplSpec extends AnyWordSpecLike with TestContainerForAll wi
         mock[MessageTopic[ResourceEvent]](RETURNS_DEFAULTS),
         ops,
         store,
-        mock[ResourceEventProcessor](RETURNS_DEFAULTS),
         mock[JobBus[ResourceJob]](RETURNS_DEFAULTS)
       )
 
@@ -331,7 +329,6 @@ class ResourceBucketImplSpec extends AnyWordSpecLike with TestContainerForAll wi
         mock[MessageTopic[ResourceEvent]](RETURNS_DEFAULTS),
         ops,
         store,
-        mock[ResourceEventProcessor](RETURNS_DEFAULTS),
         mock[JobBus[ResourceJob]](RETURNS_DEFAULTS)
       )
 
@@ -364,6 +361,32 @@ class ResourceBucketImplSpec extends AnyWordSpecLike with TestContainerForAll wi
           yield
             cleanedStaged shouldBe false
             Files.exists(file) shouldBe false
+
+        test.timeout(5.seconds)
+      }.unsafeRunSync()
+    }
+
+    "update the database row and publish the event when persisting ResourceMovedAndModified" in withContainers { container =>
+      Database.makePool(dbConfig(container)).use { pool =>
+        val dir       = Files.createTempDirectory("amony-bucket-spec")
+        val cfg       = localConfig(s"bucket-${UUID.randomUUID()}", dir)
+        val db        = ResourceDatabase(pool)
+        val published = new AtomicReference(List.empty[ResourceEvent])
+        val bucket    = makeBucket(cfg, db, published)
+        val res       = newResource(bucket.id, "old.mp4")
+        val updated   = res.copy(path = ResourcePath("new.mp4"))
+        val event     = ResourceMovedAndModified(res.resourceId, ResourcePath("old.mp4"), ResourcePath("new.mp4"), updated)
+
+        val test =
+          for
+            _      <- db.insertResource(res)
+            _      <- bucket.persistEvent(event)
+            oldRow <- db.getResourceByPath(bucket.id, ResourcePath("old.mp4"))
+            newRow <- db.getResourceByPath(bucket.id, ResourcePath("new.mp4"))
+          yield
+            oldRow shouldBe None
+            newRow shouldBe Some(updated)
+            published.get() shouldBe List(event)
 
         test.timeout(5.seconds)
       }.unsafeRunSync()

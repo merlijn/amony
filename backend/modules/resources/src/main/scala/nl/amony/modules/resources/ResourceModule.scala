@@ -12,7 +12,6 @@ import sttp.tapir.AnyEndpoint
 import nl.amony.modules.auth.api.ApiSecurity
 import nl.amony.modules.resources.api.{
   BucketDiscoveryRegistry,
-  BucketId,
   BucketRegistry,
   CacheScope,
   LocalDirectoryStorageConfig,
@@ -31,7 +30,6 @@ import nl.amony.modules.resources.impl.{
   LocalDirectoryStore,
   LocalDirectorySyncer,
   ResourceBucketImpl,
-  ResourceEventProcessor,
   ResourceOperations,
   ResourceProcessor,
   S3ResourceStore
@@ -103,8 +101,6 @@ object ResourceModule:
               processLimiter,
               store
             )
-            val events    = ResourceEventProcessor(BucketId(bucketConfig.id), resourceDatabase, eventTopic)
-            val syncer    = LocalDirectorySyncer(bucketConfig, localStorage, config.parallelFactor, resourceDatabase, ops, events)
             val bucket    = ResourceBucketImpl(
               bucketConfig,
               config.parallelFactor,
@@ -112,9 +108,9 @@ object ResourceModule:
               eventTopic,
               ops,
               store,
-              events,
               jobBus
             )
+            val syncer    = LocalDirectorySyncer(bucketConfig, localStorage, config.parallelFactor, resourceDatabase, ops, bucket)
             val startSync = syncer.sync().both(bucket.stagedCleanupLoop()).void
             (bucket, syncer, startSync)
           })
@@ -129,7 +125,6 @@ object ResourceModule:
               processLimiter,
               store
             )
-            val events = ResourceEventProcessor(BucketId(bucketConfig.id), resourceDatabase, eventTopic)
             val bucket = ResourceBucketImpl(
               bucketConfig,
               config.parallelFactor,
@@ -137,7 +132,6 @@ object ResourceModule:
               eventTopic,
               ops,
               store,
-              events,
               jobBus
             )
             (bucket, ResourceDiscovery.noop, bucket.stagedCleanupLoop())

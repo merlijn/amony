@@ -11,6 +11,7 @@ import cats.effect.{IO, Resource}
 import cats.implicits.*
 import fs2.io.file.{Files, Path as Fs2Path}
 import scribe.Logging
+import skunk.Session
 
 import nl.amony.modules.auth.api.{Role, UserId}
 import nl.amony.modules.resources.api.*
@@ -25,7 +26,6 @@ class ResourceBucketImpl(
   topic: MessageTopic[ResourceEvent],
   ops: ResourceOperations,
   store: ResourceStore,
-  events: ResourceEventProcessor,
   jobBus: JobBus[ResourceJob],
   jobTimeout: FiniteDuration = 5.minutes
 ) extends ResourceBucketConsumer,
@@ -54,6 +54,23 @@ class ResourceBucketImpl(
     case ResourceDeleted(resource)                   => deleteFile(resource) >> store.deleteDerived(resource.resourceId)
     case _                                           => IO.unit
 
+  private def applyEventToDb(event: ResourceEvent)(using Option[Session[IO]]): IO[Unit] = event match
+    case ResourceAdded(resource)                                           => db.insertResource(resource)
+    case ResourceDeleted(resource)                                         => db.deleteResource(id, resource.resourceId)
+    case ResourceMoved(_, resourceId, _, newPath)                          => db.move(id, resourceId, newPath)
+    case ResourceFileMetaChanged(_, resourceId, lastModifiedTime, fileKey) => db.getResourceById(id, resourceId).flatMap {
+        case Some(resource) =>
+          db.upsertResource(resource.copy(timeLastModified = Some(lastModifiedTime), fileKey = fileKey.orElse(resource.fileKey)))
+        case None           => IO.unit
+      }
+    case ResourceModified(resource)                                        => db.upsertResource(resource)
+    case ResourceMovedAndModified(_, _, _, resource)                       => db.upsertResource(resource)
+    case _                                                                 => IO.unit
+
+  def persistEvent(event: ResourceEvent): IO[Unit] =
+    db.transact(s => applyEventToDb(event) >> topic.publish(s, event)) >>
+      IO(logger.info(s"[$id] $event"))
+
   override def reScanAllMetadata(): IO[Unit] = getAllResources.evalMap { resource =>
     ops.contentMeta(ContentLocation.Resource(resource.path)).value.flatMap {
       case Left(e)     => IO(logger.error(s"Skipping metadata rescan for ${resource.path}", e.cause))
@@ -62,7 +79,7 @@ class ResourceBucketImpl(
         if updated == resource then IO.unit
         else
           logger.info(s"Updating metadata for ${resource.path}")
-          events.processEvent(ResourceModified(updated))
+          persistEvent(ResourceModified(updated))
     }
   }.compile.drain
 
@@ -328,7 +345,7 @@ class ResourceBucketImpl(
         if resource.partialHash == partialHash then IO.unit
         else
           IO(logger.info(s"Updating partialHash for ${resource.path} to $partialHash")) >>
-            events.processEvent(ResourceModified(updated))
+            persistEvent(ResourceModified(updated))
     }
   }.compile.drain
 
