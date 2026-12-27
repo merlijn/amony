@@ -7,7 +7,7 @@ import {MdClose} from "react-icons/md";
 import {useLocation, useNavigate} from "react-router-dom";
 import {SessionContext} from "../../api/Constants";
 import {MediaView} from "../../api/Model";
-import {buildUrl, copyParams} from "../../api/Util";
+import {buildUrl, canManageResources, copyParams, resourceListMode} from "../../api/Util";
 import './TopNavBar.scss';
 import {AiOutlineSetting} from "react-icons/ai";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -126,7 +126,7 @@ function TopNavBar(props: NavBarProps) {
               </div>
             </form>
             {
-              !isMobile &&
+              !isMobile && canManageResources(resourceListMode(new URLSearchParams(location.search), session)) &&
                 <div key="view-select" className="view-select-container">
                   <button 
                     className = { `button-grid-view ${(props.activeView === 'grid') && "view-selected"}`} 

@@ -72,7 +72,7 @@ const ResourceDetailsDialog = ({resource, visible, onHide}: ResourceDetailsDialo
   }
 
   const isOwner = session.userId === displayResource.userId
-  const canEditVisibility = session.isAdmin() || isOwner
+  const canEdit = session.isAdmin() || isOwner
 
   const hasChanges =
     title.trim() !== (displayResource.title ?? "") ||
@@ -124,7 +124,7 @@ const ResourceDetailsDialog = ({resource, visible, onHide}: ResourceDetailsDialo
   const editableContent = (
     <InfoTable className="resource-details">
       <InfoRow label="Title">
-        {session.isAdmin() ? (
+        {canEdit ? (
           <TextField
             fullWidth
             value={title}
@@ -136,7 +136,7 @@ const ResourceDetailsDialog = ({resource, visible, onHide}: ResourceDetailsDialo
         ) : (displayResource.title || "-")}
       </InfoRow>
       <InfoRow label="Description">
-        {session.isAdmin() ? (
+        {canEdit ? (
           <TextArea
             fullWidth
             value={description}
@@ -148,7 +148,7 @@ const ResourceDetailsDialog = ({resource, visible, onHide}: ResourceDetailsDialo
         ) : (displayResource.description || "-")}
       </InfoRow>
       <InfoRow label="Tags">
-        {session.isAdmin() ? (
+        {canEdit ? (
           <TagsBar
             tags={tags}
             onTagsUpdated={(newTags) => setTags(newTags)}
@@ -158,7 +158,7 @@ const ResourceDetailsDialog = ({resource, visible, onHide}: ResourceDetailsDialo
         ) : (displayResource.tags.length > 0 ? displayResource.tags.join(", ") : "-")}
       </InfoRow>
       <InfoRow label="Visibility">
-        {canEditVisibility ? (
+        {canEdit ? (
           <Select value={visibility} disabled={isSaving} onChange={(e) => setVisibility(e.target.value)}>
             <option value="private">private</option>
             <option value="public">public</option>
@@ -212,7 +212,7 @@ const ResourceDetailsDialog = ({resource, visible, onHide}: ResourceDetailsDialo
                     {editableContent}
                     {otherContent}
                   </div>
-                  {(session.isAdmin() || isOwner) && (
+                  {canEdit && (
                     <div className="resource-details-actions">
                       {saveError && <div className="resource-details-error">Failed to save changes.</div>}
                       <button

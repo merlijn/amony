@@ -16,6 +16,7 @@ export type ResourceSelection = {
   noThumbnail?: boolean
   contentTypes?: ContentTypeGroup[]
   userId?: string
+  manage?: boolean
   duration?: ThresholdFilter
   uploadAge?: ThresholdFilter
   resolution?: ThresholdFilter
