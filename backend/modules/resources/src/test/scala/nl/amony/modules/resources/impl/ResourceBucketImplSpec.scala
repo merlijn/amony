@@ -186,6 +186,48 @@ class ResourceBucketImplSpec extends AnyWordSpecLike with TestContainerForAll wi
       }.unsafeRunSync()
     }
 
+    "apply bulk tag updates with multiple tags to multiple resources" in withContainers { container =>
+      Database.makePool(dbConfig(container)).use { pool =>
+        val dir       = Files.createTempDirectory("amony-bucket-spec")
+        val cfg       = localConfig(s"bucket-${UUID.randomUUID()}", dir)
+        val db        = ResourceDatabase(pool)
+        val published = new AtomicReference(List.empty[ResourceEvent])
+        val bucket    = makeBucket(cfg, db, published)
+        val res1      = newResource(bucket.id, "a.mp4").copy(tags = Set(Tag.user("old-a"), Tag.user("old-b"), Tag.user("keep-1"), Tag.system("sys-1")))
+        val res2      = newResource(bucket.id, "b.mp4").copy(tags = Set(Tag.user("old-a"), Tag.user("keep-2")))
+        val res3      = newResource(bucket.id, "c.mp4").copy(tags = Set(Tag.user("old-b"), Tag.user("old-a")))
+
+        val test =
+          for
+            _  <- db.insertResource(res1)
+            _  <- db.insertResource(res2)
+            _  <- db.insertResource(res3)
+            _  <- bucket.updateResourceTags(
+                    Set(res1.resourceId, res2.resourceId, res3.resourceId),
+                    Set(Tag.user("new-a"), Tag.user("new-b")),
+                    Set(Tag.user("old-a"), Tag.user("old-b"))
+                  )
+            s1 <- db.getResourceById(bucket.id, res1.resourceId)
+            s2 <- db.getResourceById(bucket.id, res2.resourceId)
+            s3 <- db.getResourceById(bucket.id, res3.resourceId)
+          yield
+            s1.map(_.userLabels) shouldBe Some(Set("keep-1", "new-a", "new-b"))
+            s1.flatMap(_.labelsByOwner.get(TagOwner.System)) shouldBe Some(Set("sys-1"))
+            s2.map(_.userLabels) shouldBe Some(Set("keep-2", "new-a", "new-b"))
+            s3.map(_.userLabels) shouldBe Some(Set("new-a", "new-b"))
+            val events = published.get().collect { case e: ResourceUserMetaUpdated => e }
+            events.size shouldBe 3
+            events.map(e => e.resource.resourceId -> e.tagsRemoved).toMap shouldBe Map(
+              res1.resourceId -> Set(Tag.user("old-a"), Tag.user("old-b")),
+              res2.resourceId -> Set(Tag.user("old-a")),
+              res3.resourceId -> Set(Tag.user("old-a"), Tag.user("old-b"))
+            )
+            events.foreach(_.tagsAdded shouldBe Set(Tag.user("new-a"), Tag.user("new-b")))
+
+        test.timeout(5.seconds)
+      }.unsafeRunSync()
+    }
+
     "publish ResourceThumbnailUpdated on updateThumbnailTimestamp using a single-connection pool" in withContainers { container =>
       Database.makePool(dbConfig(container)).use { pool =>
         val dir       = Files.createTempDirectory("amony-bucket-spec")

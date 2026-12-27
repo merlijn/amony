@@ -421,17 +421,21 @@ class ResourceBucketImpl(
     resourceIds.toList.grouped(bulkBatchSize).toList.traverse_ : batch =>
       db.transact: s =>
         for
-          updated <- batch.flatTraverse(resourceId => db.updateResourceTags(id, resourceId, tagsToAdd, tagsToRemove).map(_.toList))
-          events   = updated.map { resource =>
-                       ResourceUserMetaUpdated(
-                         resource           = resource,
-                         updatedDescription = None,
-                         updatedTitle       = None,
-                         tagsAdded          = tagsToAdd,
-                         tagsRemoved        = tagsToRemove
-                       )
-                     }
-          _       <- topic.publishAll(s, events)
+          events <- batch.flatTraverse { resourceId =>
+                      for
+                        existing <- db.getResourceByIdForUpdate(id, resourceId)
+                        updated  <- db.updateResourceTags(id, resourceId, tagsToAdd, tagsToRemove)
+                      yield (existing, updated).mapN { (existing, updated) =>
+                        ResourceUserMetaUpdated(
+                          resource           = updated,
+                          updatedDescription = None,
+                          updatedTitle       = None,
+                          tagsAdded          = updated.tags -- existing.tags,
+                          tagsRemoved        = existing.tags -- updated.tags
+                        )
+                      }.toList
+                    }
+          _      <- topic.publishAll(s, events)
         yield ()
 
   override def updateVisibility(resourceIds: Set[ResourceId], visibility: Visibility): IO[Unit] =
