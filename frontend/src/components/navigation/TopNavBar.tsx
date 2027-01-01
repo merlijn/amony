@@ -93,8 +93,8 @@ function TopNavBar(props: NavBarProps) {
     <Dialog.Root open={showUpload} onOpenChange={(open) => { if (!open) setShowUpload(false) }}>
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-overlay" />
-        <Dialog.Content className="dialog-content">
-          <FileUpload />
+        <Dialog.Content className="dialog-content-window file-upload-dialog">
+          <FileUpload onClose = { () => setShowUpload(false) } />
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
