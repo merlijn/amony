@@ -22,14 +22,6 @@ export default defineConfig({
             'src': path.resolve(import.meta.dirname, './src')
         }
     },
-    css: {
-        preprocessorOptions: {
-            scss: {
-                // api: 'modern-compiler', // or "modern"
-                silenceDeprecations: ["legacy-js-api"],
-            }
-        }
-    },
     coverage: {
         reporter: ['text', 'json', 'html'],
         include: ['src/**/*'],
