@@ -26,6 +26,7 @@ private[search] class SolrIndexer(config: SolrConfig, solr: SolrClient) extends 
     solrInputDocument.addField(FieldNames.randomB, randomB)
     solrInputDocument.addField(FieldNames.bucketId, resource.bucketId)
     solrInputDocument.addField(FieldNames.userId, resource.userId.toString)
+    solrInputDocument.addField(FieldNames.visibility, resource.visibility.wire)
     solrInputDocument.addField(FieldNames.path, resource.path)
     solrInputDocument.addField(FieldNames.filesize, resource.size)
     solrInputDocument.addField(FieldNames.partialHash, resource.partialHash)
@@ -43,21 +44,23 @@ private[search] class SolrIndexer(config: SolrConfig, solr: SolrClient) extends 
     resource.timeAdded.foreach(created => solrInputDocument.addField(FieldNames.timeAdded, created))
     resource.timeLastModified.foreach(lastModified => solrInputDocument.addField(FieldNames.lastModified, lastModified))
     resource.contentType.foreach(contentType => solrInputDocument.addField(FieldNames.contentType, contentType))
-    resource.streamable.foreach(streamable => solrInputDocument.addField(FieldNames.streamable, if streamable then "true" else "false"))
 
     resource.basicContentProperties match {
-      case Some(ImageProperties(w, h, _))                       =>
+      case Some(ImageProperties(w, h, _)) =>
         solrInputDocument.addField(FieldNames.width, w)
         solrInputDocument.addField(FieldNames.height, h)
         solrInputDocument.addField(FieldNames.resourceType, "image")
-      case Some(VideoProperties(w, h, fps, duration, codec, _)) =>
-        solrInputDocument.addField(FieldNames.width, w)
-        solrInputDocument.addField(FieldNames.height, h)
-        solrInputDocument.addField(FieldNames.duration, duration)
-        codec.foreach(codec => solrInputDocument.addField(FieldNames.videoCodec, codec))
-        solrInputDocument.addField(FieldNames.fps, fps)
+      case Some(video: VideoProperties)   =>
+        solrInputDocument.addField(FieldNames.width, video.width)
+        solrInputDocument.addField(FieldNames.height, video.height)
+        solrInputDocument.addField(FieldNames.duration, video.durationInMillis)
+        video.codec.foreach(codec => solrInputDocument.addField(FieldNames.videoCodec, codec))
+        solrInputDocument.addField(FieldNames.fps, video.fps)
         solrInputDocument.addField(FieldNames.resourceType, "video")
-      case _                                                    =>
+        video.streamable.foreach(streamable =>
+          solrInputDocument.addField(FieldNames.streamable, if streamable then "true" else "false")
+        )
+      case _                              =>
     }
 
     logger.debug(s"Indexing document: $solrInputDocument")
@@ -97,6 +100,8 @@ private[search] class SolrIndexer(config: SolrConfig, solr: SolrClient) extends 
       case ResourceModified(resource)                                => loggingFailureIO(insertDocument(resource))
       case ResourceThumbnailUpdated(_, resource)                     => loggingFailureIO(insertDocument(resource))
       case ResourceUserMetaUpdated(resource, _, _, _, _)             => loggingFailureIO(insertDocument(resource))
+      case ResourceVisibilityUpdated(resource, _)                    =>
+        loggingFailureIO(atomicUpdate(resource.resourceId, FieldNames.visibility, resource.visibility.wire))
       case ResourceMoved(_, resourceId, _, newPath)                  => loggingFailureIO(atomicUpdate(resourceId, FieldNames.path, newPath))
       case ResourceMovedAndModified(_, _, _, resource)               => loggingFailureIO(insertDocument(resource))
       case ResourceFileMetaChanged(_, id, lastModifiedTime, fileKey) =>

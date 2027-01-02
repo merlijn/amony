@@ -7,18 +7,18 @@ import {MdClose} from "react-icons/md";
 import {useLocation, useNavigate} from "react-router-dom";
 import {SessionContext} from "../../api/Constants";
 import {MediaView} from "../../api/Model";
-import {buildUrl, copyParams} from "../../api/Util";
+import {buildUrl, canManageResources, copyParams, resourceListMode} from "../../api/Util";
 import './TopNavBar.scss';
 import {AiOutlineSetting} from "react-icons/ai";
-import {CgProfile} from "react-icons/cg";
 import * as Dialog from "@radix-ui/react-dialog";
 import "../common/Dialog.scss";
-import Profile from "../dialogs/Profile";
+import ProfileMenu from "./ProfileMenu";
 import FileUpload from "../dialogs/FileUpload";
 import {BiLogInCircle} from "react-icons/bi";
 import {FiUpload} from "react-icons/fi";
 import FilterDropDown from "./FilterDropdown";
 import LoginDialog from "../dialogs/LoginDialog";
+import TextField from "../forms/TextField";
 import { getIdentityProviders } from "../../api/generated";
 import { IdentityProviderDto } from "../../api/generated/model";
 
@@ -35,7 +35,6 @@ function TopNavBar(props: NavBarProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState("")
   const [showFilters, setShowFilters] = useState(false)
-  const [showProfile, setShowProfile] = useState(false)
   const [showUpload, setShowUpload] = useState(false)
   const [showLogin, setShowLogin] = useState(false)
   const [identityProviders, setIdentityProviders] = useState<IdentityProviderDto[] | null>(null)
@@ -91,19 +90,11 @@ function TopNavBar(props: NavBarProps) {
 
   return(
     <>
-    <Dialog.Root open={showProfile} onOpenChange={(open) => { if (!open) setShowProfile(false) }}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="dialog-overlay" />
-        <Dialog.Content className="dialog-content">
-          <Profile />
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
     <Dialog.Root open={showUpload} onOpenChange={(open) => { if (!open) setShowUpload(false) }}>
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-overlay" />
-        <Dialog.Content className="dialog-content">
-          <FileUpload />
+        <Dialog.Content className="dialog-content-window file-upload-dialog">
+          <FileUpload onClose = { () => setShowUpload(false) } />
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
@@ -124,20 +115,18 @@ function TopNavBar(props: NavBarProps) {
               <div className = "nav-search-input-container">
                 <GoSearch className="search-icon" />
                 <FilterDropDown onToggleFilter = { (v) => setShowFilters(v) } />
-                <input 
-                  ref         = { inputRef } 
-                  style       = { showFilters ? { borderBottom: "none", borderBottomLeftRadius: 0, borderBottomRightRadius: 0, paddingBottom: 3 } : { } }
-                  key         = "nav-search-input" 
-                  className   = "nav-search-input" 
-                  placeholder = "Search" 
-                  type        = "text" 
-                  value       = { query } 
+                <TextField
+                  ref         = { inputRef }
+                  key         = "nav-search-input"
+                  className   = { `nav-search-input${showFilters ? " nav-search-input--filters-open" : ""}` }
+                  placeholder = "Search"
+                  value       = { query }
                   onChange    = { queryChanged } />
                 { query !== "" && <MdClose onClick = { clearQuery } className = "nav-search-clear-input" /> }
               </div>
             </form>
             {
-              !isMobile &&
+              !isMobile && canManageResources(resourceListMode(new URLSearchParams(location.search), session)) &&
                 <div key="view-select" className="view-select-container">
                   <button 
                     className = { `button-grid-view ${(props.activeView === 'grid') && "view-selected"}`} 
@@ -152,7 +141,7 @@ function TopNavBar(props: NavBarProps) {
             </div>
         {
           session.isLoggedIn() ?
-            <CgProfile className = "profile-button" onClick = { () => setShowProfile(!showProfile) }/> :
+            <ProfileMenu /> :
             <BiLogInCircle className = "profile-button" onClick = { handleLoginClick } />
         }
       </div>

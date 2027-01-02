@@ -11,6 +11,7 @@ import cats.effect.{IO, Resource}
 import cats.implicits.*
 import fs2.io.file.{Files, Path as Fs2Path}
 import scribe.Logging
+import skunk.Session
 
 import nl.amony.modules.auth.api.{Role, UserId}
 import nl.amony.modules.resources.api.*
@@ -25,11 +26,14 @@ class ResourceBucketImpl(
   topic: MessageTopic[ResourceEvent],
   ops: ResourceOperations,
   store: ResourceStore,
-  events: ResourceEventStore,
   jobBus: JobBus[ResourceJob],
   jobTimeout: FiniteDuration = 5.minutes
 ) extends ResourceBucketConsumer,
       Logging {
+
+  private val syncer: Option[LocalDirectorySyncer] = config.storage match
+    case local: LocalDirectoryStorageConfig => Some(LocalDirectorySyncer(config, local, parallelFactor, db, ops, this))
+    case _: S3StorageConfig                 => None
 
   override def getResourceInfo(resourceId: ResourceId): IO[Option[ResourceInfo]] = db.getResourceById(id, resourceId)
 
@@ -54,6 +58,23 @@ class ResourceBucketImpl(
     case ResourceDeleted(resource)                   => deleteFile(resource) >> store.deleteDerived(resource.resourceId)
     case _                                           => IO.unit
 
+  private def applyEventToDb(event: ResourceEvent)(using Option[Session[IO]]): IO[Unit] = event match
+    case ResourceAdded(resource)                                           => db.insertResource(resource)
+    case ResourceDeleted(resource)                                         => db.deleteResource(id, resource.resourceId)
+    case ResourceMoved(_, resourceId, _, newPath)                          => db.move(id, resourceId, newPath)
+    case ResourceFileMetaChanged(_, resourceId, lastModifiedTime, fileKey) => db.getResourceById(id, resourceId).flatMap {
+        case Some(resource) =>
+          db.upsertResource(resource.copy(timeLastModified = Some(lastModifiedTime), fileKey = fileKey.orElse(resource.fileKey)))
+        case None           => IO.unit
+      }
+    case ResourceModified(resource)                                        => db.upsertResource(resource)
+    case ResourceMovedAndModified(_, _, _, resource)                       => db.upsertResource(resource)
+    case _                                                                 => IO.unit
+
+  def persistEvent(event: ResourceEvent): IO[Unit] =
+    db.transact(s => applyEventToDb(event) >> topic.publish(s, event)) >>
+      IO(logger.info(s"[$id] $event"))
+
   override def reScanAllMetadata(): IO[Unit] = getAllResources.evalMap { resource =>
     ops.contentMeta(ContentLocation.Resource(resource.path)).value.flatMap {
       case Left(e)     => IO(logger.error(s"Skipping metadata rescan for ${resource.path}", e.cause))
@@ -62,7 +83,7 @@ class ResourceBucketImpl(
         if updated == resource then IO.unit
         else
           logger.info(s"Updating metadata for ${resource.path}")
-          events.processEvent(ResourceModified(updated))
+          persistEvent(ResourceModified(updated))
     }
   }.compile.drain
 
@@ -126,8 +147,11 @@ class ResourceBucketImpl(
     (store.delete(StoreKey.Resource(targetPath)).attempt >> db.deleteStagedUpload(id, targetPath).attempt).void
 
   private def normalizeIfNeeded(localFile: Path, decoded: String, meta: ContentMeta): IO[Boolean] =
-    val container = meta.contentType
-      .filter(_ => meta.streamable.contains(false))
+    val streamable = meta.mediaProperties match
+      case Some(video: VideoProperties) => video.streamable
+      case _                            => None
+    val container  = meta.contentType
+      .filter(_ => streamable.contains(false))
       .flatMap(VideoContainer.fromContentType)
     container match
       case None            => IO.pure(false)
@@ -141,6 +165,18 @@ class ResourceBucketImpl(
             IO.pure(false)
         }
 
+  private def ensureReadableVideo(meta: ContentMeta, fileName: String): EitherT[IO, UploadError, Unit] =
+    val isVideo      = meta.contentType.exists(_.startsWith("video/"))
+    val hasVideoMeta = meta.mediaProperties.exists {
+      case _: VideoProperties => true
+      case _                  => false
+    }
+    EitherT.cond[IO](
+      !isVideo || hasVideoMeta,
+      (),
+      UploadError.InvalidContent(s"Uploaded video '$fileName' could not be read")
+    )
+
   private def stageLocalFile(
     userId: UserId,
     validatedFilename: String,
@@ -150,16 +186,18 @@ class ResourceBucketImpl(
     localFile: Path,
     source: fs2.Stream[IO, Byte]
   ): EitherT[IO, UploadError, UploadResource] =
-    val location                     = ContentLocation.LocalFile(localFile)
+    val location                     = ContentLocation.LocalFile(localFile, Some(validatedFilename))
     def storageError(detail: String) = UploadError.StorageError(s"Failed to store upload '$validatedFilename': $detail")
     for
       _         <- EitherT.liftF(source.through(Files[IO].writeAll(Fs2Path.fromNioPath(localFile))).compile.drain)
       size      <- EitherT.liftF(IO.blocking(JFiles.size(localFile)))
       _         <- EitherT.cond[IO](size > 0, (), storageError("Uploaded file is empty"))
       meta      <- ops.contentMeta(location).leftMap(e => storageError(e.message))
+      _         <- ensureReadableVideo(meta, validatedFilename)
       remuxed   <- EitherT.liftF(normalizeIfNeeded(localFile, validatedFilename, meta))
       hash      <- ops.contentPartialHash(location).leftMap(e => storageError(e.message))
       finalMeta <- if remuxed then ops.contentMeta(location).leftMap(e => storageError(e.message)) else EitherT.pure[IO, UploadError](meta)
+      _         <- ensureReadableVideo(finalMeta, validatedFilename)
       _         <- EitherT.liftF(db.insertStagedUpload(id, targetPath))
       _         <- store.put(StoreKey.Resource(targetPath), finalMeta.contentType, Files[IO].readAll(Fs2Path.fromNioPath(localFile)))
                      .leftMap(storageError)
@@ -209,7 +247,8 @@ class ResourceBucketImpl(
                                     timeAdded          = Some(Instant.now().toEpochMilli),
                                     timeLastModified   = Some(stored.timeLastModified),
                                     title              = upload.title,
-                                    thumbnailTimestamp = None
+                                    thumbnailTimestamp = None,
+                                    visibility         = Visibility.Private
                                   )
                         _      <- EitherT.liftF(
                                     db.transact { s =>
@@ -264,7 +303,12 @@ class ResourceBucketImpl(
                        partialHash      = partialHash,
                        fileKey          = stored.fileKey,
                        timeLastModified = Some(stored.timeLastModified),
-                       contentMeta      = current.contentMeta.copy(streamable = Some(true))
+                       contentMeta      = current.contentMeta.copy(
+                         mediaProperties = current.contentMeta.mediaProperties.map {
+                           case video: VideoProperties => video.copy(streamable = Some(true))
+                           case other                  => other
+                         }
+                       )
                      )
           _       <- EitherT.liftF {
                        db.transact { s =>
@@ -298,6 +342,12 @@ class ResourceBucketImpl(
       )
       .compile.drain
 
+  override def refresh(): IO[Unit] =
+    syncer.fold(IO.unit)(_.refresh())
+
+  def startBackground(): IO[Unit] =
+    syncer.fold(stagedCleanupLoop())(_.sync().both(stagedCleanupLoop()).void)
+
   override def reComputePartialHashes(): IO[Unit] = getAllResources.evalMap { resource =>
     ops.contentPartialHash(ContentLocation.Resource(resource.path)).value.flatMap {
       case Left(error)        => IO(logger.error(s"Skipping partial hash for ${resource.path}", error.cause))
@@ -306,7 +356,7 @@ class ResourceBucketImpl(
         if resource.partialHash == partialHash then IO.unit
         else
           IO(logger.info(s"Updating partialHash for ${resource.path} to $partialHash")) >>
-            events.processEvent(ResourceModified(updated))
+            persistEvent(ResourceModified(updated))
     }
   }.compile.drain
 
@@ -334,7 +384,13 @@ class ResourceBucketImpl(
       .semiflatMap(info => db.transact(s => db.deleteResource(id, resourceId) >> topic.publish(s, ResourceDeleted(info))))
       .value.void
 
-  override def updateUserMeta(resourceId: ResourceId, title: Option[String], description: Option[String], tags: List[String]): IO[Unit] =
+  override def updateUserMeta(
+    resourceId: ResourceId,
+    title: Option[String],
+    description: Option[String],
+    tags: List[String],
+    visibility: Option[Visibility]
+  ): IO[Unit] =
     db.transact: s =>
       (for
         existing        <- OptionT(db.getResourceByIdForUpdate(id, resourceId))
@@ -343,37 +399,55 @@ class ResourceBucketImpl(
         tagsAdded        = newUserTags -- existingUserTags
         tagsRemoved      = existingUserTags -- newUserTags
         // User-supplied labels always carry the user owner; other owners are preserved.
-        updated         <- OptionT(db.updateUserMeta(id, resourceId, title, description, TagOwner.User, tags))
+        updated         <- OptionT(db.updateUserMeta(id, resourceId, title, description, TagOwner.User, tags, visibility))
         _               <- OptionT.liftF(
-                             topic.publish(
+                             topic.publishAll(
                                s,
-                               ResourceUserMetaUpdated(
+                               List(ResourceUserMetaUpdated(
                                  resource           = updated,
                                  updatedDescription = description,
                                  updatedTitle       = title,
                                  tagsAdded          = tagsAdded,
                                  tagsRemoved        = tagsRemoved
+                               )) ++ Option.when(updated.visibility != existing.visibility)(
+                                 ResourceVisibilityUpdated(updated, existing.visibility)
                                )
                              )
                            )
       yield ()).value.void
 
   /** Maximum resources updated in a single transaction: atomic per batch without holding locks for the whole selection. */
-  private val tagBulkBatchSize = 100
+  private val bulkBatchSize = 100
 
   override def updateResourceTags(resourceIds: Set[ResourceId], tagsToAdd: Set[Tag], tagsToRemove: Set[Tag]): IO[Unit] =
-    resourceIds.toList.grouped(tagBulkBatchSize).toList.traverse_ : batch =>
+    resourceIds.toList.grouped(bulkBatchSize).toList.traverse_ : batch =>
       db.transact: s =>
         for
-          updated <- batch.flatTraverse(resourceId => db.updateResourceTags(id, resourceId, tagsToAdd, tagsToRemove).map(_.toList))
-          events   = updated.map { resource =>
-                       ResourceUserMetaUpdated(
-                         resource           = resource,
-                         updatedDescription = None,
-                         updatedTitle       = None,
-                         tagsAdded          = tagsToAdd,
-                         tagsRemoved        = tagsToRemove
-                       )
+          events <- batch.flatTraverse { resourceId =>
+                      for
+                        existing <- db.getResourceByIdForUpdate(id, resourceId)
+                        updated  <- db.updateResourceTags(id, resourceId, tagsToAdd, tagsToRemove)
+                      yield (existing, updated).mapN { (existing, updated) =>
+                        ResourceUserMetaUpdated(
+                          resource           = updated,
+                          updatedDescription = None,
+                          updatedTitle       = None,
+                          tagsAdded          = updated.tags -- existing.tags,
+                          tagsRemoved        = existing.tags -- updated.tags
+                        )
+                      }.toList
+                    }
+          _      <- topic.publishAll(s, events)
+        yield ()
+
+  override def updateVisibility(resourceIds: Set[ResourceId], visibility: Visibility): IO[Unit] =
+    resourceIds.toList.grouped(bulkBatchSize).toList.traverse_ : batch =>
+      db.transact: s =>
+        for
+          updated <- db.updateVisibilityBulk(id, batch, visibility)
+          events   = updated.collect {
+                       case (previous, resource) if previous.visibility != resource.visibility =>
+                         ResourceVisibilityUpdated(resource, previous.visibility)
                      }
           _       <- topic.publishAll(s, events)
         yield ()
@@ -383,11 +457,6 @@ class ResourceBucketImpl(
       OptionT(db.updateThumbnailTimestamp(id, resourceId, timestamp))
         .semiflatMap(updated => topic.publish(s, ResourceThumbnailUpdated(timestamp, updated)))
         .value.void
-
-  override def importBackup(resources: fs2.Stream[IO, ResourceInfo]): IO[Unit] =
-    db.truncateTables() >> resources.map(r => r.copy(resourceId = config.generateId(), title = None))
-      .evalMap(resource => IO(logger.info(s"Inserting resource: ${resource.resourceId}")) >> db.insertResource(resource)).compile.drain
-
 }
 
 object ResourceBucketImpl:

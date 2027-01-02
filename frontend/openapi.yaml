@@ -392,6 +392,67 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/resources/{bucketId}/bulk/visibility:
+    post:
+      tags:
+      - resources
+      description: Change visibility for multiple resources
+      operationId: modifyResourceVisibilityBulk
+      parameters:
+      - name: access_token
+        in: cookie
+        required: false
+        schema:
+          type: string
+      - name: XSRF-TOKEN
+        in: cookie
+        required: false
+        schema:
+          type: string
+      - name: bucketId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkVisibilityUpdateDto'
+        required: true
+      responses:
+        '200':
+          description: ''
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/resources/{bucketId}/upload:
     post:
       tags:
@@ -1150,126 +1211,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
-  /api/buckets/{bucketId}/export:
-    get:
-      tags:
-      - buckets
-      description: Export all resources in a bucket
-      operationId: adminExportBucket
-      parameters:
-      - name: access_token
-        in: cookie
-        required: false
-        schema:
-          type: string
-      - name: XSRF-TOKEN
-        in: cookie
-        required: false
-        schema:
-          type: string
-      - name: bucketId
-        in: path
-        required: true
-        schema:
-          type: string
-      responses:
-        '200':
-          description: ''
-          content:
-            application/x-ndjson:
-              schema:
-                $ref: '#/components/schemas/ResourceDto'
-        '400':
-          description: Invalid value
-          content:
-            text/plain:
-              schema:
-                type: string
-        '401':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorBody'
-        '403':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorBody'
-        '404':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorBody'
-        '500':
-          description: Internal server error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorBody'
-  /api/buckets/{bucketId}/import:
-    post:
-      tags:
-      - buckets
-      description: Import all resources in a bucket
-      operationId: adminImportBucket
-      parameters:
-      - name: access_token
-        in: cookie
-        required: false
-        schema:
-          type: string
-      - name: XSRF-TOKEN
-        in: cookie
-        required: false
-        schema:
-          type: string
-      - name: bucketId
-        in: path
-        required: true
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/x-ndjson:
-            schema:
-              $ref: '#/components/schemas/ResourceDto'
-        required: true
-      responses:
-        '200':
-          description: ''
-        '400':
-          description: 'Invalid value, Invalid value for: body'
-          content:
-            text/plain:
-              schema:
-                type: string
-        '401':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorBody'
-        '403':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorBody'
-        '404':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorBody'
-        '500':
-          description: Internal server error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorBody'
   /api/collections:
     get:
       tags:
@@ -1705,10 +1646,15 @@ paths:
         example: 12
       - name: tag
         in: query
-        description: An optional tag
+        description: Optional tags; a resource must have all of them
         required: false
         schema:
-          type: string
+          type: array
+          items:
+            type: string
+        example:
+        - cats
+        - dogs
       - name: untagged
         in: query
         description: Only return resources without tags
@@ -1742,6 +1688,13 @@ paths:
         example:
         - image
         - video
+      - name: user_id
+        in: query
+        description: Only return resources owned by this user id
+        required: false
+        schema:
+          type: string
+        example: 00000000-0000-8000-8000-000000000000
       responses:
         '200':
           description: ''
@@ -2196,6 +2149,18 @@ components:
           type: array
           items:
             type: string
+    BulkVisibilityUpdateDto:
+      title: BulkVisibilityUpdateDto
+      type: object
+      required:
+      - visibility
+      properties:
+        ids:
+          type: array
+          items:
+            type: string
+        visibility:
+          type: string
     ClipDto:
       title: ClipDto
       type: object
@@ -2327,6 +2292,7 @@ components:
       - tags
       - contentType
       - contentMeta
+      - visibility
       - contentVersion
       - clips
       - fullMeta
@@ -2368,6 +2334,8 @@ components:
         thumbnailTimestamp:
           type: integer
           format: int32
+        visibility:
+          type: string
         contentVersion:
           type: string
         clips:
@@ -2493,6 +2461,8 @@ components:
             type: string
         displayName:
           type: string
+        email:
+          type: string
     ThumbnailResolutionDto:
       title: ThumbnailResolutionDto
       type: object
@@ -2528,3 +2498,5 @@ components:
           type: array
           items:
             type: string
+        visibility:
+          type: string

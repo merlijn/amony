@@ -8,7 +8,7 @@ import scribe.Logging
 import skunk.*
 import skunk.data.Completion
 
-import nl.amony.modules.resources.api.{BucketId, ResourceId, ResourceInfo, ResourcePath, Tag}
+import nl.amony.modules.resources.api.{BucketId, ResourceId, ResourceInfo, ResourcePath, Tag, Visibility}
 
 private[resources] class ResourceDatabase(pool: Resource[IO, Session[IO]]) extends CollectionsDal(pool) with Logging:
 
@@ -191,15 +191,35 @@ private[resources] class ResourceDatabase(pool: Resource[IO, Session[IO]]) exten
     title: Option[String],
     description: Option[String],
     owner: String,
-    tagLabels: List[String]
+    tagLabels: List[String],
+    visibility: Option[Visibility] = None
   )(using maybeSession: Option[Session[IO]] = None): IO[Option[ResourceInfo]] =
     useTransaction: s =>
       (for
         resource <- OptionT(getResourceById(bucketId, resourceId))
-        updated   = resource.copy(title = title, description = description).withTagsForOwner(owner, tagLabels.toSet)
+        updated   = resource
+                      .copy(title = title, description = description, visibility = visibility.getOrElse(resource.visibility))
+                      .withTagsForOwner(owner, tagLabels.toSet)
         _        <- OptionT.liftF(tables.resources.upsert(s, ResourceRow.fromResource(updated)))
+        _        <- OptionT.liftF(
+                      s.prepare(Queries.resources.updateVisibility)
+                        .flatMap(_.execute((updated.visibility.wire, bucketId, resourceId))).void
+                    )
         _        <- OptionT.liftF(updateTagsForOwner(s, bucketId, resourceId, owner, tagLabels))
       yield updated).value
+
+  def updateVisibilityBulk(
+    bucketId: BucketId,
+    resourceIds: List[ResourceId],
+    visibility: Visibility
+  )(using maybeSession: Option[Session[IO]] = None): IO[List[(ResourceInfo, ResourceInfo)]] =
+    useTransaction: s =>
+      for
+        previous <- resourceIds.traverse(id => getResourceById(bucketId, id)).map(_.flatten)
+        _        <- s.prepare(Queries.resources.updateVisibilityBulk(resourceIds.size))
+                      .flatMap(_.execute((visibility.wire, bucketId, resourceIds.map(_.toString))))
+        updated  <- resourceIds.traverse(id => getResourceById(bucketId, id)).map(_.flatten)
+      yield previous.flatMap(p => updated.find(_.resourceId == p.resourceId).map(u => (p, u)))
 
   def updateResourceTags(
     bucketId: BucketId,

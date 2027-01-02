@@ -10,11 +10,13 @@ export type ContentTypeGroup = 'image' | 'video' | 'other'
 export type ResourceSelection = {
   query?: string
   playlist?: string
-  tag?: string
+  tags?: string[]
   untagged?: boolean
   streamable?: boolean
   noThumbnail?: boolean
   contentTypes?: ContentTypeGroup[]
+  userId?: string
+  manage?: boolean
   duration?: ThresholdFilter
   uploadAge?: ThresholdFilter
   resolution?: ThresholdFilter
@@ -47,6 +49,7 @@ export type Sort = RegularSort | RandomSort
 export type SessionInfo = {
   userId: string | null
   displayName: string | null
+  email: string | null
   roles: string[]
   isLoggedIn: () => boolean
   isAdmin: () => boolean

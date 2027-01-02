@@ -169,7 +169,7 @@ class FederatedLoginService(config: AuthConfig, httpClient: Backend[IO], userDat
       user           <- EitherT.liftF(getOrInsertUser(providerConfig, userInfo, email))
       roles           = resolveRoles(providerConfig, userInfoJson)
     yield tokenManager
-      .createAccessAndRefreshTokens(Some(user.id.toString), roles = roles, displayName = user.displayName)
+      .createAccessAndRefreshTokens(Some(user.id.toString), roles = roles, displayName = user.displayName, email = Some(user.email))
       .copy(providerIdToken = providerIdTokenFor(providerConfig, tokenResponse))
 
   /** The provider ID token is only retained when it will be needed as `id_token_hint` at logout. */

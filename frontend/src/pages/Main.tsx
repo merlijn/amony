@@ -1,6 +1,6 @@
-import React, {useEffect, useState} from "react";
+import React, {useContext, useEffect, useState} from "react";
 import {useLocation, useNavigate} from "react-router-dom";
-import {parseContentTypeParam, parseResolutionParam, parseSortParam, parseThresholdRangeParam} from "../api/Constants";
+import {parseContentTypeParam, parseResolutionParam, parseSortParam, parseTagsParam, parseThresholdRangeParam, SessionContext} from "../api/Constants";
 import {MediaView, ResourceSelection} from "../api/Model";
 import {useListener, useStateNeq} from "../api/ReactUtils";
 import GridView from "../components/GridView";
@@ -10,7 +10,7 @@ import {isMobile} from "react-device-detect";
 import '../components/common/Dialog.scss';
 import './Main.scss';
 import ListView from "../components/ListView";
-import {buildUrl, copyParams, cssAspectRatio} from "../api/Util";
+import {buildUrl, copyParams, cssAspectRatio, resourceListMode} from "../api/Util";
 import * as Dialog from "@radix-ui/react-dialog";
 import ConfigMenu from "../components/dialogs/ConfigMenu";
 import {ResourceDto} from "../api/generated";
@@ -25,6 +25,7 @@ const Main = () => {
     const [view, setView] = useState<MediaView>('grid')
     const [showSettings,   setShowSettings]   = useState(false)
     const [prefs] = usePrefs()
+    const session = useContext(SessionContext)
 
     const getSelection = (): ResourceSelection => {
       const urlParams = new URLSearchParams(location.search)
@@ -34,11 +35,13 @@ const Main = () => {
       return {
         query: urlParams.get("q") || undefined,
         playlist: urlParams.get("playlist") || undefined,
-        tag: untagged ? undefined : urlParams.get("tag") || undefined,
+        tags: untagged ? undefined : parseTagsParam(urlParams.get("tag") || ""),
         untagged: untagged || undefined,
         streamable: urlParams.get("streamable")?.toLowerCase() === "false" ? false : undefined,
         noThumbnail: urlParams.get("no_thumbnail")?.toLowerCase() === "true" || undefined,
         contentTypes: parseContentTypeParam(urlParams.get("content_type") || ""),
+        userId: urlParams.get("user_id") || undefined,
+        manage: urlParams.get("manage")?.toLowerCase() === "true" || undefined,
         sort: parseSortParam(urlParams.get("s") || "date_added;desc"),
         duration: parseThresholdRangeParam(urlParams.get("d") || "-"),
         uploadAge: parseThresholdRangeParam(urlParams.get("u") || "-"),
@@ -54,7 +57,9 @@ const Main = () => {
 
       let viewParam: MediaView = view
 
-      if (urlParams.get("view") === "list" && !isMobile)
+      if (resourceListMode(urlParams, session) === "discover")
+        viewParam = "grid"
+      else if (urlParams.get("view") === "list" && !isMobile)
         viewParam = "list"
       else if (urlParams.get("view") === "grid")
         viewParam = "grid"

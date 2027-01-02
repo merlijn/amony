@@ -3,13 +3,8 @@
 .thumbnail-editor-preview-container {
   @extend .abs-top-right;
   display: flex;
-  width: 10%;
+  width: 18%;
   z-index: 10;
-  transition: width 0.3s ease;
-
-  &.expanded {
-    width: 18%;
-  }
 
   .thumbnail-editor-preview {
 
@@ -46,12 +41,6 @@
 
     &:hover {
       border-color: var(--media-overlay-border-intense);
-    }
-
-    &.collapsed {
-      @extend .thumbnail-editor-preview;
-      opacity: 0.7;
-      transition: opacity 0.2s ease;
     }
   }
 }

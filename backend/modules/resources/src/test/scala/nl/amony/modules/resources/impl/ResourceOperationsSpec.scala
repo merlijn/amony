@@ -20,7 +20,7 @@ class ResourceOperationsSpec extends AnyWordSpecLike with Matchers:
   given Meter[IO]  = Meter.noop[IO]
   given Tracer[IO] = Tracer.noop[IO]
 
-  private def ops(dir: java.nio.file.Path): FileOperations =
+  private def ops(dir: java.nio.file.Path): ResourceOperations =
     val storage = LocalDirectoryStorageConfig(
       path               = dir,
       sync               = ScanConfig(
@@ -34,7 +34,7 @@ class ResourceOperationsSpec extends AnyWordSpecLike with Matchers:
       relativeUploadPath = java.nio.file.Path.of("_upload")
     )
     val store   = LocalDirectoryStore(storage)
-    FileOperations(
+    ResourceOperations(
       1,
       ThumbnailFormats(List(ImageFormat.Webp)),
       ThumbnailResolutions(List(512), 512, 64),
@@ -53,7 +53,20 @@ class ResourceOperationsSpec extends AnyWordSpecLike with Matchers:
       size        = 1L
     )
 
-  "FileOperations" when {
+  "ResourceOperations" when {
+
+    "scanning content metadata" should {
+
+      "detect the content type of an extensionless local file from its original name" in {
+        val dir   = Files.createTempDirectory("amony-ops-spec")
+        val local = Files.createTempFile("amony-upload-", "")
+        Files.write(local, Array[Byte](0x1a, 0x45, 0xdf.toByte, 0xa3.toByte))
+
+        val meta = ops(dir).contentMeta(ContentLocation.LocalFile(local, Some("clip.mkv"))).value.unsafeRunSync()
+
+        meta.map(_.contentType) shouldBe Right(Some("video/x-matroska"))
+      }
+    }
 
     "deriving a resource" should {
 
@@ -81,7 +94,7 @@ class ResourceOperationsSpec extends AnyWordSpecLike with Matchers:
           relativeUploadPath = java.nio.file.Path.of("_upload")
         )
         val store      = LocalDirectoryStore(storage)
-        val operations = FileOperations(
+        val operations = ResourceOperations(
           1,
           ThumbnailFormats(List(ImageFormat.Webp)),
           ThumbnailResolutions(List(512), 512, 64),

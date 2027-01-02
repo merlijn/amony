@@ -18,8 +18,11 @@ import {
   S3StorageDto,
 } from "../../api/generated";
 import InfoTable, {InfoRow} from "../common/InfoTable";
-import ChoiceOption from "../common/ChoiceOption";
+import ChoiceOption from "../forms/ChoiceOption";
 import DialogWindow from "../common/DialogWindow";
+import TextField from "../forms/TextField";
+import TextArea from "../forms/TextArea";
+import Select from "../forms/Select";
 import "../common/Dialog.scss";
 import "./BucketsConfig.scss";
 
@@ -344,8 +347,8 @@ const BucketForm = ({mode, initial, onCancel, onSaved}: BucketFormProps) => {
       <div className="bucket-form-section">General</div>
       <InfoTable className="config-form">
         <InfoRow label="Id">
-          <input
-            type="text"
+          <TextField
+            fullWidth
             value={id}
             disabled={mode === "edit"}
             placeholder="e.g. movies"
@@ -353,18 +356,19 @@ const BucketForm = ({mode, initial, onCancel, onSaved}: BucketFormProps) => {
           />
         </InfoRow>
         <InfoRow label="Storage type">
-          <select
+          <Select
+            fullWidth
             value={storageType}
             disabled={mode === "edit"}
             onChange={(e) => setStorageType(e.target.value as StorageType)}
           >
             <option value="LocalDirectory">Local directory</option>
             <option value="S3">S3 / Object storage</option>
-          </select>
+          </Select>
         </InfoRow>
         <InfoRow label="Required role">
-          <input
-            type="text"
+          <TextField
+            fullWidth
             value={requiredRole}
             placeholder="None (public)"
             onChange={(e) => setRequiredRole(e.target.value)}
@@ -384,26 +388,26 @@ const BucketForm = ({mode, initial, onCancel, onSaved}: BucketFormProps) => {
           <div className="bucket-form-section">Local directory</div>
           <InfoTable className="config-form">
             <InfoRow label="Path">
-              <input type="text" value={local.path} placeholder="/media/movies" onChange={(e) => updateLocal({path: e.target.value})} />
+              <TextField fullWidth value={local.path} placeholder="/media/movies" onChange={(e) => updateLocal({path: e.target.value})} />
             </InfoRow>
             <InfoRow label="Upload folder">
-              <input type="text" value={local.relativeUploadPath} onChange={(e) => updateLocal({relativeUploadPath: e.target.value})} />
+              <TextField fullWidth value={local.relativeUploadPath} onChange={(e) => updateLocal({relativeUploadPath: e.target.value})} />
             </InfoRow>
           </InfoTable>
 
-          <div className="bucket-form-section">Scanning</div>
+          <div className="bucket-form-section">Syncing</div>
           <InfoTable className="config-form">
-            <InfoRow label="Scan on startup">
+            <InfoRow label="Sync on startup">
               <ChoiceOption type="checkbox" checked={local.sync.syncOnStartup} onChange={() => updateSync({syncOnStartup: !local.sync.syncOnStartup})} />
             </InfoRow>
             <InfoRow label="Watch for changes">
               <ChoiceOption type="checkbox" checked={local.sync.enabled} onChange={() => updateSync({enabled: !local.sync.enabled})} />
             </InfoRow>
             <InfoRow label="Poll interval (seconds)">
-              <input type="number" min={1} value={pollInterval} disabled={!local.sync.enabled} onChange={(e) => setPollInterval(e.target.value)} />
+              <TextField type="number" min={1} value={pollInterval} disabled={!local.sync.enabled} onChange={(e) => setPollInterval(e.target.value)} />
             </InfoRow>
             <InfoRow label="Owner of new files">
-              <input type="text" value={local.sync.newFilesOwner} onChange={(e) => updateSync({newFilesOwner: e.target.value})} />
+              <TextField fullWidth value={local.sync.newFilesOwner} onChange={(e) => updateSync({newFilesOwner: e.target.value})} />
             </InfoRow>
           </InfoTable>
 
@@ -414,10 +418,10 @@ const BucketForm = ({mode, initial, onCancel, onSaved}: BucketFormProps) => {
           </p>
           <InfoTable className="config-form">
             <InfoRow label="Include">
-              <textarea rows={3} value={includePatterns} onChange={(e) => setIncludePatterns(e.target.value)} />
+              <TextArea rows={3} monospace fullWidth value={includePatterns} onChange={(e) => setIncludePatterns(e.target.value)} />
             </InfoRow>
             <InfoRow label="Exclude">
-              <textarea rows={3} value={excludePatterns} onChange={(e) => setExcludePatterns(e.target.value)} />
+              <TextArea rows={3} monospace fullWidth value={excludePatterns} onChange={(e) => setExcludePatterns(e.target.value)} />
             </InfoRow>
           </InfoTable>
 
@@ -435,48 +439,49 @@ const BucketForm = ({mode, initial, onCancel, onSaved}: BucketFormProps) => {
           </p>
           <InfoTable className="config-form">
             <InfoRow label="Bucket">
-              <input
-                type="text"
+              <TextField
+                fullWidth
                 value={s3.bucket}
                 placeholder="e.g. amony-media"
                 onChange={(e) => updateS3({bucket: e.target.value})}
               />
             </InfoRow>
             <InfoRow label="Region">
-              <input
-                type="text"
+              <TextField
+                fullWidth
                 value={s3.region}
                 placeholder="e.g. eu-west-1 or auto"
                 onChange={(e) => updateS3({region: e.target.value})}
               />
             </InfoRow>
             <InfoRow label="Endpoint">
-              <input
-                type="text"
+              <TextField
+                fullWidth
                 value={s3.endpoint ?? ""}
                 placeholder="Optional (e.g. https://<account>.r2.cloudflarestorage.com)"
                 onChange={(e) => updateS3({endpoint: e.target.value})}
               />
             </InfoRow>
             <InfoRow label="Prefix">
-              <input
-                type="text"
+              <TextField
+                fullWidth
                 value={s3.prefix ?? ""}
                 placeholder="Optional key prefix"
                 onChange={(e) => updateS3({prefix: e.target.value})}
               />
             </InfoRow>
             <InfoRow label="Access key ID">
-              <input
-                type="text"
+              <TextField
+                fullWidth
                 value={s3.accessKeyId ?? ""}
                 placeholder="Optional (uses server credentials if empty)"
                 onChange={(e) => updateS3({accessKeyId: e.target.value})}
               />
             </InfoRow>
             <InfoRow label="Secret access key">
-              <input
+              <TextField
                 type="password"
+                fullWidth
                 autoComplete="new-password"
                 value={s3.secretAccessKey ?? ""}
                 placeholder={mode === "edit" && s3.hasSecretAccessKey ? "Leave blank to keep existing" : "Optional"}
@@ -491,7 +496,7 @@ const BucketForm = ({mode, initial, onCancel, onSaved}: BucketFormProps) => {
               />
             </InfoRow>
             <InfoRow label="Presigned URL TTL (seconds)">
-              <input
+              <TextField
                 type="number"
                 min={1}
                 max={604800}

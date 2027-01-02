@@ -16,7 +16,6 @@ import nl.amony.modules.resources.api.{
   ResourceAdded,
   ResourceBucketConfig,
   ResourceDeleted,
-  ResourceDiscovery,
   ResourceEvent,
   ResourceFileMetaChanged,
   ResourceInfo,
@@ -24,7 +23,8 @@ import nl.amony.modules.resources.api.{
   ResourceMoved,
   ResourceMovedAndModified,
   ResourcePath,
-  VideoProperties
+  VideoProperties,
+  Visibility
 }
 import nl.amony.modules.resources.dal.ResourceDatabase
 import nl.amony.modules.resources.util.PartialHash
@@ -38,8 +38,8 @@ final class LocalDirectorySyncer(
   parallelFactor: Int,
   db: ResourceDatabase,
   ops: ResourceOperations,
-  events: ResourceEventStore
-) extends ResourceDiscovery:
+  bucket: ResourceBucketImpl
+):
 
   private val logger             = scribe.Logger("LocalResourceSyncer")
   private val bucketId: BucketId = BucketId(bucketConfig.id)
@@ -103,7 +103,8 @@ final class LocalDirectorySyncer(
         contentMeta        = contentMeta,
         timeAdded          = Some(Instant.now().toEpochMilli),
         timeLastModified   = Some(f.modifiedTime),
-        thumbnailTimestamp = None
+        thumbnailTimestamp = None,
+        visibility         = Visibility.Public
       )
     }.value
 
@@ -118,7 +119,7 @@ final class LocalDirectorySyncer(
       ops.contentMeta(ContentLocation.Resource(relativizePath(f.path))).foldF(
         e => IO(logger.error(s"Skipping content-changed event, failed to read ${f.path}", e.cause)).as(Option.empty[ResourceInfo]),
         fresh =>
-          val durationInMillis   = fresh.properties.collect { case video: VideoProperties => video.durationInMillis }
+          val durationInMillis   = fresh.mediaProperties.collect { case video: VideoProperties => video.durationInMillis }
           // a pinned thumbnail timestamp beyond the new duration would yield broken previews
           val thumbnailTimestamp = existing.thumbnailTimestamp.filter(ts => durationInMillis.forall(ts <= _))
           val contentMeta        = existing.contentMeta.updatedWith(fresh)
@@ -214,7 +215,7 @@ final class LocalDirectorySyncer(
   private def startSync(interrupter: SignallingRef[IO, Boolean]): IO[Unit] = {
     def pollWithRetryOnException(): fs2.Stream[IO, ResourceEvent] =
       pollingResourceEventStream()
-        .through(_ evalTap events.processEvent)
+        .through(_ evalTap bucket.persistEvent)
         .interruptWhen(interrupter).handleErrorWith {
           e =>
             logger.error(s"Error while scanning directory ${config.resourcePath.toAbsolutePath}, retrying in ${config.sync.pollInterval}", e)
@@ -226,7 +227,7 @@ final class LocalDirectorySyncer(
     pollWithRetryOnException().compile.drain
   }
 
-  override def refresh(): IO[Unit] = singleScan().through(_ evalTap events.processEvent).compile.drain
+  def refresh(): IO[Unit] = singleScan().through(_ evalTap bucket.persistEvent).compile.drain
 
   /** Starts polling the directory for changes, unless syncing is disabled. */
   def sync(): IO[Unit] =

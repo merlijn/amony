@@ -1,7 +1,7 @@
 import { CSSProperties } from "react";
 import {Constants, rangeAsParameter} from "./Constants";
 import {GridAspectRatio, GridOrientation} from "./Prefs";
-import {ResourceSelection} from "./Model";
+import {ResourceSelection, SessionInfo} from "./Model";
 import {FindResourcesParams} from "./generated";
 
 export function buildUrl(path: string, urlParams: Map<string, string> | undefined) {
@@ -123,6 +123,24 @@ export function zeroPad(n: number, d: number) {
   return zeros + n.toString()
 }
 
+export type ResourceListMode = "discover" | "my-resources" | "manage-resources"
+
+/** The current list mode, derived from the URL: own resources (`user_id` = current user), admin management (`manage=true`), or plain discovery. */
+export function resourceListMode(params: URLSearchParams, session: SessionInfo): ResourceListMode {
+  if (params.get("manage") === "true" && session.isAdmin())
+    return "manage-resources"
+
+  const userId = params.get("user_id")
+  if (userId && session.userId && userId === session.userId)
+    return "my-resources"
+
+  return "discover"
+}
+
+export function canManageResources(mode: ResourceListMode): boolean {
+  return mode !== "discover"
+}
+
 export function resourceSelectionToParams(selection: ResourceSelection, offset: number, n: number): FindResourcesParams {
   const duration= selection.duration
   const uploadAge = selection.uploadAge
@@ -137,11 +155,12 @@ export function resourceSelectionToParams(selection: ResourceSelection, offset: 
     offset: offset,
     n: n,
     q: selection.query,
-    tag: selection.untagged ? undefined : selection.tag,
+    tag: selection.untagged ? undefined : (selection.tags?.length ? selection.tags : undefined),
     untagged: selection.untagged || undefined,
     streamable: selection.streamable,
     no_thumbnail: selection.noThumbnail || undefined,
     content_type: selection.contentTypes?.length ? selection.contentTypes : undefined,
+    user_id: selection.userId,
     sort: sort,
     as_of: selection.sort.field === "random" ? asOfForSeed(selection.sort.seed) : undefined,
     min_res: resolution?.direction === "min" ? resolution.value : undefined,

@@ -14,7 +14,7 @@ import nl.amony.modules.resources.api.*
 import nl.amony.modules.search.SolrConfig
 import nl.amony.modules.search.api.SortDirection.Desc
 import nl.amony.modules.search.api.SortField.Random
-import nl.amony.modules.search.api.{ContentTypeGroup, Query, SortOption, UploadDateRange}
+import nl.amony.modules.search.api.{ContentTypeGroup, Query, SortOption, UploadDateRange, VisibilityAccess}
 
 class SolrSearchServiceSpec extends AnyWordSpecLike with Matchers {
 
@@ -29,9 +29,8 @@ class SolrSearchServiceSpec extends AnyWordSpecLike with Matchers {
       size             = 1000L + index,
       partialHash      = f"hash-$index%04d",
       contentMeta      = ContentMeta.indexed(
-        properties  = Some(VideoProperties(1920, 1080, 30.0f, 60, Some("h264"))),
-        contentType = Some("video/mp4"),
-        streamable  = Some(true)
+        mediaProperties = Some(VideoProperties(1920, 1080, 30.0f, 60, Some("h264"), streamable = Some(true))),
+        contentType     = Some("video/mp4")
       ),
       timeAdded        = Some(timeAdded),
       timeLastModified = Some(timeAdded),
@@ -115,6 +114,46 @@ class SolrSearchServiceSpec extends AnyWordSpecLike with Matchers {
 
       "not filter on content type when all groups are selected" in {
         search.toSolrQuery(Query(n = 1, contentTypes = ContentTypeGroup.values.toSet)).get(CommonParams.Q) should not include "content_type_s"
+      }
+    }
+
+    "filtering on tags" should {
+
+      "require every included tag" in {
+        val query = search.toSolrQuery(Query(n = 1, includeTags = Set("cats", "dogs"))).get(CommonParams.Q)
+
+        query should include("tags_ss:cats AND tags_ss:dogs")
+      }
+
+      "not filter on tags when none are included" in {
+        search.toSolrQuery(Query(n = 1)).get(CommonParams.Q) should not include "tags_ss"
+      }
+    }
+
+    "filtering on visibility" should {
+
+      "apply visibility updates to the index without a full reindex" in {
+        withEmbeddedSolr { (indexer, searchService) =>
+          val resource    = makeResource(1)
+          val owner       = resource.userId
+          val privateCopy = resource.copy(visibility = Visibility.Private)
+
+          for
+            _         <- indexer.indexAll(fs2.Stream.emits(List(resource)))
+            _         <- indexer.forceCommit()
+            before    <- searchService.searchMedia(Query(n = 10, visibilityAccess = VisibilityAccess.PublicOrOwn(None)))
+            _         <- indexer.processEvent(ResourceVisibilityUpdated(privateCopy, Visibility.Public))
+            _         <- indexer.forceCommit()
+            anonymous <- searchService.searchMedia(Query(n = 10, visibilityAccess = VisibilityAccess.PublicOrOwn(None)))
+            asOwner   <- searchService.searchMedia(Query(n = 10, visibilityAccess = VisibilityAccess.PublicOrOwn(Some(owner))))
+            internal  <- searchService.searchMedia(Query(n = 10))
+          yield
+            before.results.map(_.visibility) shouldBe List(Visibility.Public)
+            anonymous.results shouldBe empty
+            asOwner.results.map(_.resourceId) shouldBe List(resource.resourceId)
+            asOwner.results.map(_.visibility) shouldBe List(Visibility.Private)
+            internal.results.map(_.resourceId) shouldBe List(resource.resourceId)
+        }
       }
     }
 
